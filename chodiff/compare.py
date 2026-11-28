@@ -1,9 +1,10 @@
-"""Vergelijkingslogica (zuiver, zonder netwerk) voor dag- en weekmonitor."""
+"""Vergelijkingslogica (zuiver, zonder netwerk) voor dag-, week- en maandmonitor."""
 
 from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
+from itertools import pairwise
 
 from .sparql import Counts
 
@@ -55,6 +56,56 @@ class WeekRow:
     def is_gone(self) -> bool:
         """Op maandag aanwezig, op zondag afwezig."""
         return self.counts[0] != 0 and self.counts[-1] == 0
+
+
+@dataclass(frozen=True)
+class MonthRow:
+    item: str
+    begin: int
+    end: int
+    changed_days: int  # dagen waarop de telling veranderde t.o.v. de dag ervoor
+
+    @property
+    def diff(self) -> int:
+        return self.end - self.begin
+
+    @property
+    def changed(self) -> bool:
+        return self.diff != 0 or self.changed_days > 0
+
+    @property
+    def is_new(self) -> bool:
+        return self.begin == 0 and self.end != 0
+
+    @property
+    def is_gone(self) -> bool:
+        return self.begin != 0 and self.end == 0
+
+
+def compare_month(series: Sequence[Counts | None]) -> list[MonthRow]:
+    """Maandvergelijking.
+
+    `series` is de reeks dagstanden, beginnend met de beginstand (de laatste dag
+    van de vorige maand of de eerste gemeten dag) en eindigend met de laatste dag
+    van de maand. Ontbrekende dagen zijn None; `changed_days` vergelijkt
+    opeenvolgende *metingen*, zodat een verandering over een gat heen als één
+    wijziging meetelt. Begin en eind moeten bestaan.
+    """
+    begin, end = series[0], series[-1]
+    if begin is None or end is None:
+        raise ValueError("Begin- en eindstand zijn verplicht")
+    measured = [day for day in series if day is not None]
+    items = set().union(*(day.keys() for day in measured))
+    rows = []
+    for item in items:
+        changed = sum(1 for a, b in pairwise(measured) if a.get(item, 0) != b.get(item, 0))
+        rows.append(MonthRow(item, begin.get(item, 0), end.get(item, 0), changed))
+    return sorted(rows, key=lambda r: r.item)
+
+
+def month_deviations(rows: Sequence[MonthRow]) -> list[MonthRow]:
+    """Items die in de maand veranderden, grootste netto verschil eerst."""
+    return sorted((r for r in rows if r.changed), key=lambda r: (-abs(r.diff), r.item))
 
 
 def compare_days(today: Counts, previous: Counts) -> list[DayRow]:

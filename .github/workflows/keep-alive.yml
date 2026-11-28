@@ -23,7 +23,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          for wf in daily.yml weekly.yml keep-alive.yml; do
+          for wf in daily.yml weekly.yml monthly.yml keep-alive.yml; do
             gh api --method PUT "repos/$GITHUB_REPOSITORY/actions/workflows/$wf/enable"
             echo "ingeschakeld: $wf"
           done

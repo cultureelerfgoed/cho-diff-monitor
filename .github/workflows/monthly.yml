@@ -1,0 +1,51 @@
+name: CHO diff · maandelijks
+
+on:
+  schedule:
+    # 1e van de maand 09:23 UTC = 10:23 NL wintertijd / 11:23 NL zomertijd
+    # (niet op het hele uur; zie daily.yml)
+    - cron: "23 9 1 * *"
+  workflow_dispatch:
+    inputs:
+      maand:
+        description: "Maand (JJJJ-MM, leeg = vorige maand)"
+        required: false
+      proefdraai:
+        description: Proefdraai (geen mail; rapport als artifact)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cho-diff-monthly
+  cancel-in-progress: false
+
+jobs:
+  maandmonitor:
+    name: Maandmonitor · maandoverzicht
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: ./.github/actions/setup
+
+      - name: Maandoverzicht maken en mailen
+        env:
+          PYTHONUNBUFFERED: "1"
+          CHODIFF_MONTH: ${{ inputs.maand }}
+          CHODIFF_DRY_RUN: ${{ inputs.proefdraai }}
+          GMAIL_USERNAME: ${{ secrets.GMAIL_USERNAME }}
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+        run: python -m chodiff monthly
+
+      - name: Rapport bewaren
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: maandrapport-${{ github.run_id }}
+          path: output/
+          if-no-files-found: ignore
+          retention-days: 90

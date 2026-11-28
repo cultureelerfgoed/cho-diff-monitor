@@ -28,3 +28,13 @@ def test_parse_date_rejects_garbage():
 
 def test_today_uses_timezone():
     assert isinstance(dates.today("Europe/Amsterdam"), date)
+
+
+def test_month_helpers():
+    assert dates.parse_month("2026-11") == date(2026, 11, 1)
+    nov = dates.month_of(date(2026, 11, 1))
+    assert len(nov) == 30 and nov[-1] == date(2026, 11, 30)
+    prev = dates.previous_month(date(2026, 12, 1))
+    assert prev[0] == date(2026, 11, 1) and prev[-1] == date(2026, 11, 30)
+    assert dates.previous_month(date(2027, 1, 15))[0] == date(2026, 12, 1)
+    assert len(dates.month_of(date(2028, 2, 1))) == 29

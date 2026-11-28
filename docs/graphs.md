@@ -7,6 +7,10 @@ DIFF CHO producer- en monitor-workflows.
 
 ## Input-graphs (daggraphs)
 
+> De reeks daggraphs begint op **23 november 2026**. Oudere daggraphs en
+> resultaat-graphs zijn toen bewust verwijderd en niet teruggezet. Dag-, week-
+> en maandvergelijkingen bieden voldoende historie.
+
 Dagelijkse CHO-graphs hebben het volgende formaat:
 
 https://linkeddata.cultureelerfgoed.nl/rce/diff-cho/graph/YYYY-MM-DD

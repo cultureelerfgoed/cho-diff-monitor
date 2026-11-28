@@ -113,13 +113,6 @@ def graph_exists(client: SparqlClient, graph: str) -> bool:
     return client.ask(f"ASK {{ GRAPH {iri(graph)} {{ ?s ?p ?o }} }}")
 
 
-def list_graphs(client: SparqlClient) -> set[str]:
-    """Alle niet-lege named graphs in de dataset."""
-    return {
-        str(r["g"]) for r in client.select("SELECT DISTINCT ?g WHERE { GRAPH ?g { ?s ?p ?o } }")
-    }
-
-
 def fetch_counts(client: SparqlClient, graphs: list[str], predicate: str) -> dict[str, Counts]:
     """Tellingen per item, per graph. Ontbrekende of lege graphs ontbreken in het resultaat."""
     query = load_query(

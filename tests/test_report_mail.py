@@ -92,3 +92,20 @@ def test_day_report_links_to_dashboard(settings):
 def test_mail_to_override(monkeypatch):
     monkeypatch.setenv("CHODIFF_MAIL_TO", "a@example.org, b@example.org")
     assert load_settings().mail_to == ("a@example.org", "b@example.org")
+
+
+def test_month_report(settings, tmp_path):
+    from chodiff.compare import compare_month, month_deviations
+    from chodiff.dates import month_of
+    from chodiff.report import write_month_csv
+
+    month = month_of(date(2026, 11, 1))
+    rows = compare_month([{CEO + "X": 1}, {CEO + "X": 3, CEO + "Zaak": 2}])
+    devs = month_deviations(rows)
+    m = mail.month_report(
+        settings, month, date(2026, 10, 31), rows, devs, [date(2026, 11, 9)], None
+    )
+    assert m.subject == "DIFF CHO maand 2026-11 · 2 items veranderd, 1 nieuw/verdwenen"
+    assert "Niet gemeten: 9 november." in m.text and "29 / 30" in m.html
+    header = write_month_csv(rows, tmp_path / "m.csv").read_text(encoding="utf-8").splitlines()[0]
+    assert header == "item,aantalBegin,aantalEind,verschil,dagenVeranderd"

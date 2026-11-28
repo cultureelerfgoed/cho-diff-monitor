@@ -6,7 +6,7 @@ import csv
 from collections.abc import Sequence
 from pathlib import Path
 
-from .compare import DayRow, WeekRow
+from .compare import DayRow, MonthRow, WeekRow
 from .dates import WEEKDAYS
 
 PREFIXES = {
@@ -71,6 +71,30 @@ def write_week_csv(rows: Sequence[WeekRow], path: Path) -> Path:
         for r in rows:
             writer.writerow([r.item, *r.counts, *r.diffs, r.total])
     return path
+
+
+def write_month_csv(rows: Sequence[MonthRow], path: Path) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("w", newline="", encoding="utf-8") as f:
+        writer = csv.writer(f)
+        writer.writerow(["item", "aantalBegin", "aantalEind", "verschil", "dagenVeranderd"])
+        for r in rows:
+            writer.writerow([r.item, r.begin, r.end, r.diff, r.changed_days])
+    return path
+
+
+def month_summary_md(title: str, rows: Sequence[MonthRow], devs: Sequence[MonthRow], limit=25):
+    lines = [f"### {title}", "", f"**{len(rows)}** items vergeleken, **{len(devs)}** veranderd."]
+    if devs:
+        lines += ["", "| Item | Begin | Eind | Netto | Dagen |", "|---|--:|--:|--:|--:|"]
+        for r in devs[:limit]:
+            lines.append(
+                f"| `{short(r.item)}` | {number(r.begin)} | {number(r.end)} "
+                f"| {signed(r.diff)} | {r.changed_days} |"
+            )
+        if len(devs) > limit:
+            lines.append(f"\n… en nog {len(devs) - limit} (zie CSV-artifact).")
+    return "\n".join(lines)
 
 
 def day_summary_md(title: str, rows: Sequence[DayRow], devs: Sequence[DayRow], limit=25) -> str:

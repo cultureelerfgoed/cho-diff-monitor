@@ -172,8 +172,8 @@
   <div class="filters" role="group" aria-label="Filters">
     <div><span class="label" id="lbl-periode">Periode</span>
       <span class="seg" role="group" aria-labelledby="lbl-periode" id="f-periode">
+        <button type="button" data-v="7">7 dagen</button>
         <button type="button" data-v="30">30 dagen</button>
-        <button type="button" data-v="90">90 dagen</button>
         <button type="button" data-v="0">Alles</button>
       </span></div>
     <div><span class="label" id="lbl-type">Items</span>
@@ -227,8 +227,8 @@
         <th><button type="button" data-sort="kind">Soort</button></th>
         <th class="num"><button type="button" data-sort="last">Stand</button></th>
         <th class="num"><button type="button" data-sort="d1">Δ dag</button></th>
-        <th class="num"><button type="button" data-sort="d7">Δ 7 dagen</button></th>
-        <th class="num"><button type="button" data-sort="dP">Δ periode</button></th>
+        <th class="num"><button type="button" data-sort="d7">Δ week</button></th>
+        <th class="num"><button type="button" data-sort="d30">Δ maand</button></th>
         <th>Verloop</th>
       </tr></thead>
       <tbody id="t-alle"></tbody></table></div>
@@ -368,7 +368,7 @@ const has = (d) => data.dateSet.has(d);
 // ---------------------------------------------------------------------------
 // Toestand (in de URL-hash, zodat een link precies deze weergave deelt)
 // ---------------------------------------------------------------------------
-const state = { periode: 90, type: "alle", item: null, dag: null, sort: "d1", dir: -1, zoek: "" };
+const state = { periode: 30, type: "alle", item: null, dag: null, sort: "d1", dir: -1, zoek: "" };
 function readHash() {
   const p = new URLSearchParams(location.hash.slice(1));
   if (p.has("periode")) state.periode = Number(p.get("periode")) || 0;
@@ -636,20 +636,21 @@ function renderAll_items(v) {
   const last = v.last, prev = addDays(last, -1);
   let rows = v.items.map((i) => {
     const cur = count(i, last);
-    const p7 = countAtOrBefore(i, addDays(last, -7)), pP = countAtOrBefore(i, v.start);
+    // week/maand: t.o.v. de stand 7/30 dagen eerder (of de laatste meting daarvoor)
+    const p7 = countAtOrBefore(i, addDays(last, -7)), p30 = countAtOrBefore(i, addDays(last, -30));
     return { item: i, name: short(i), kind: kindOf(i), last: cur,
-      d1: has(prev) ? cur - count(i, prev) : null, d7: p7 == null ? null : cur - p7, dP: pP == null ? null : cur - pP };
+      d1: has(prev) ? cur - count(i, prev) : null, d7: p7 == null ? null : cur - p7, d30: p30 == null ? null : cur - p30 };
   });
   const q = state.zoek.trim().toLowerCase();
   if (q) rows = rows.filter((r) => r.name.toLowerCase().includes(q) || r.item.toLowerCase().includes(q));
   const k = state.sort, dir = state.dir;
   rows.sort((a, b) => {
     let av = a[k], bv = b[k];
-    if (["d1", "d7", "dP"].includes(k)) { av = av == null ? -1 : Math.abs(av); bv = bv == null ? -1 : Math.abs(bv); }
+    if (["d1", "d7", "d30"].includes(k)) { av = av == null ? -1 : Math.abs(av); bv = bv == null ? -1 : Math.abs(bv); }
     if (typeof av === "string") return dir * av.localeCompare(bv);
     return dir * (av - bv) || a.name.localeCompare(b.name);
   });
-  $("alle-count").textContent = `${fmt(rows.length)} item${rows.length === 1 ? "" : "s"} · Δ periode t.o.v. ${shortDate(v.start)}`;
+  $("alle-count").textContent = `${fmt(rows.length)} item${rows.length === 1 ? "" : "s"} · Δ week/maand: t.o.v. 7/30 dagen eerder`;
   document.querySelectorAll("thead th button[data-sort]").forEach((b) => {
     const th = b.parentElement; th.setAttribute("aria-sort", b.dataset.sort === k ? (dir > 0 ? "ascending" : "descending") : "none");
     b.textContent = b.textContent.replace(/ [▲▼]$/, "") + (b.dataset.sort === k ? (dir > 0 ? " ▲" : " ▼") : "");
@@ -660,7 +661,7 @@ function renderAll_items(v) {
     const presence = r.d1 != null && (count(r.item, prev) === 0) !== (r.last === 0) ? { isNew: r.last !== 0, isGone: r.last === 0 } : null;
     const tr = el("tr", { class: "clickable", tabindex: 0, "aria-selected": String(r.item === state.item) },
       itemCell(r.item, presence), el("td", { class: "muted", text: r.kind }), el("td", { class: "num", text: fmt(r.last) }),
-      deltaCell(r.d1), deltaCell(r.d7), deltaCell(r.dP), el("td", {}, sparkline(r.item, v)));
+      deltaCell(r.d1), deltaCell(r.d7), deltaCell(r.d30), el("td", {}, sparkline(r.item, v)));
     tr.addEventListener("click", () => selectItem(r.item, true));
     tr.addEventListener("keydown", (e) => { if (e.key === "Enter") selectItem(r.item, true); });
     return tr;

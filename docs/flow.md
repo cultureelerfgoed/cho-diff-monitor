@@ -57,6 +57,23 @@ De weekmonitor schrijft geen graphs naar TriplyDB.
 
 ---
 
+## Maandmonitor (`python -m chodiff monthly`)
+
+1. Bepaal de vorige kalendermaand, of de opgegeven maand (JJJJ-MM).
+2. Haal de tellingen op van de laatste dag van de maand ervoor en van alle
+   dagen van de maand.
+3. Ontbreekt de laatste dag van de maand: stop met een foutmail.
+4. Beginstand is de laatste dag van de vorige maand; ontbreekt die, dan de
+   eerste gemeten dag van de maand (dit staat in het rapport).
+5. Bereken per item het netto verschil (eind min begin) en het aantal
+   wijzigingen tussen opeenvolgende metingen. Niet-gemeten dagen worden in het
+   rapport genoemd.
+6. Schrijf de CSV en verstuur het maandrapport.
+
+De maandmonitor schrijft geen graphs naar TriplyDB.
+
+---
+
 ## Uitvoer en prioriteit
 
 - De **resultaatgraph** is de primaire output.

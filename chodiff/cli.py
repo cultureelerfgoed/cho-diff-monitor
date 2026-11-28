@@ -1,4 +1,4 @@
-"""Commandoregel: `python -m chodiff {produce,compare,weekly,restore}`.
+"""Commandoregel: `python -m chodiff {produce,compare,weekly,monthly}`.
 
 Opties kunnen ook via omgevingsvariabelen worden gezet (handig vanuit
 GitHub Actions, zonder workflow-invoer in shellcommando's te plakken):
@@ -7,13 +7,12 @@ GitHub Actions, zonder workflow-invoer in shellcommando's te plakken):
     CHODIFF_FORCE=true      bestaande graphs overschrijven
     CHODIFF_DATE=JJJJ-MM-DD datum voor de dagmonitor
     CHODIFF_WEEK_OF=JJJJ-MM-DD  een dag in de week voor de weekmonitor
-    CHODIFF_FROM / CHODIFF_TO=JJJJ-MM-DD  periode voor herstel
+    CHODIFF_MONTH=JJJJ-MM   maand voor de maandmonitor
 """
 
 from __future__ import annotations
 
 import argparse
-import csv
 import logging
 import os
 import re
@@ -22,22 +21,26 @@ from collections.abc import Callable, Sequence
 from datetime import date, timedelta
 from pathlib import Path
 
-from rdflib import Dataset, Namespace
-from rdflib.namespace import XSD
-
-from . import dates, gha, mail, restore
-from .compare import compare_days, compare_week, deviations, week_deviations
-from .config import Settings, load_settings
-from .rdfout import (
-    add_counts,
-    diff_dataset,
-    index_dataset,
-    parse_snapshot,
-    snapshot_dataset,
-    write_trig,
+from . import dates, gha, mail
+from .compare import (
+    compare_days,
+    compare_month,
+    compare_week,
+    deviations,
+    month_deviations,
+    week_deviations,
 )
-from .report import day_summary_md, week_summary_md, write_day_csv, write_week_csv
-from .sparql import SparqlClient, fetch_counts, graph_exists, http_session, list_graphs
+from .config import Settings, load_settings
+from .rdfout import diff_dataset, index_dataset, parse_snapshot, snapshot_dataset, write_trig
+from .report import (
+    day_summary_md,
+    month_summary_md,
+    week_summary_md,
+    write_day_csv,
+    write_month_csv,
+    write_week_csv,
+)
+from .sparql import SparqlClient, fetch_counts, graph_exists, http_session
 from .triply import upload
 
 log = logging.getLogger("chodiff")
@@ -283,91 +286,56 @@ def cmd_weekly(settings: Settings, args: argparse.Namespace) -> None:
 
 
 # --------------------------------------------------------------------------
-# restore (herstel uit bewaarde workflow-uitvoer)
+# monthly (maandmonitor)
 # --------------------------------------------------------------------------
 
 
-def cmd_restore(settings: Settings, args: argparse.Namespace) -> None:
-    """Zet ontbrekende daggraphs en resultaatgraphs terug uit CSV/TriG-bestanden.
+def cmd_monthly(settings: Settings, args: argparse.Namespace) -> None:
+    month = (
+        dates.month_of(args.month)
+        if args.month
+        else dates.previous_month(dates.today(settings.timezone))
+    )
+    first, last = month[0], month[-1]
+    before = first - timedelta(days=1)  # beginstand: laatste dag van de vorige maand
+    days = [before, *month]
+    graphs = [settings.snapshot_graph(d) for d in days]
+    label = f"{first:%Y-%m}"
+    log.info("Maandmonitor %s", label)
 
-    Bestaande graphs worden overgeslagen (tenzij --force). Alles gaat in één
-    TriG-bestand en één upload. De indexgraph en de mail blijven onaangeroerd.
-    """
-    snaps = restore.collect(args.source, settings.graph_base, settings.count_predicate)
-    if not snaps:
-        raise RuntimeError(f"Geen bruikbare bestanden gevonden in {args.source}")
-    van = args.van or min(snaps)
-    tot = args.tot or max(snaps)
-    if van > tot:
-        raise ValueError(f"Begindatum {van} ligt na einddatum {tot}")
-    log.info("Herstel %s t/m %s uit %s (%d datums met bron)", van, tot, args.source, len(snaps))
+    def work() -> None:
+        client = SparqlClient(settings.sparql_endpoint)
+        counts = fetch_counts(client, graphs, settings.count_predicate)
+        if graphs[-1] not in counts:
+            raise MissingGraphsError(
+                f"Ontbrekende of lege daggraph voor de laatste dag van de maand: {last}"
+            )
+        series = [counts.get(g) for g in graphs]
+        # beginstand: vorige maand-einde, anders de eerste gemeten dag van deze maand
+        start = next(i for i, c in enumerate(series) if c is not None)
+        if start == len(series) - 1 and len(series) > 1:
+            raise MissingGraphsError(f"Alleen {last} is gemeten; er valt niets te vergelijken")
+        begin_day = days[start]
+        missing = [d for d, c in zip(month, series[1:], strict=True) if c is None]
 
-    existing = list_graphs(SparqlClient(settings.sparql_endpoint))
-    ds = Dataset()
-    ds.bind("ceo", Namespace("https://linkeddata.cultureelerfgoed.nl/def/ceo#"))
-    ds.bind("diff", Namespace(settings.diff_ns))
-    ds.bind("xsd", Namespace(str(XSD)))
+        rows = compare_month(series[start:])
+        devs = month_deviations(rows)
+        csv_path = write_month_csv(rows, args.output / f"diff-cho-maand-{label}.csv")
+        report = mail.month_report(settings, month, begin_day, rows, devs, missing, csv_path)
+        _deliver(settings, report, args, f"mail-maand-{label}")
+        if missing:
+            gha.warning(f"Maandmonitor {label}: {len(missing)} dag(en) niet gemeten")
+        gha.notice(f"Maandmonitor {label}: {len(rows)} items, {len(devs)} veranderd")
+        gha.summary(month_summary_md(f"Maandmonitor {label}", rows, devs))
 
-    report: list[tuple[str, str, str, str]] = []  # datum, bron, daggraph, resultaatgraph
-    n_snap = n_diff = 0
-    day = van
-    while day <= tot:
-        snap, prev = snaps.get(day), snaps.get(day - timedelta(days=1))
-        g_snap = settings.snapshot_graph(day)
-        g_diff = settings.diff_graph(day, day - timedelta(days=1))
-
-        if snap is None:
-            snap_status = "geen bron" if g_snap not in existing else "bestaat al"
-        elif g_snap in existing and not args.force:
-            snap_status = "bestaat al"
-        else:
-            add_counts(ds, g_snap, snap.counts, settings.count_predicate)
-            snap_status = f"hersteld ({len(snap.counts)} items)"
-            n_snap += 1
-
-        if snap is None or prev is None:
-            diff_status = "–" if g_diff not in existing else "bestaat al"
-        elif g_diff in existing and not args.force:
-            diff_status = "bestaat al"
-        else:
-            rows = compare_days(snap.counts, prev.counts)
-            diff_dataset(rows, g_diff, day, day - timedelta(days=1), settings.diff_ns, ds=ds)
-            diff_status = f"hersteld ({len(deviations(rows))} afwijkingen)"
-            n_diff += 1
-
-        report.append((day.isoformat(), snap.label if snap else "–", snap_status, diff_status))
-        day += timedelta(days=1)
-
-    args.output.mkdir(parents=True, exist_ok=True)
-    overview = args.output / f"herstel-{van}_{tot}.csv"
-    with overview.open("w", newline="", encoding="utf-8") as f:
-        writer = csv.writer(f)
-        writer.writerow(["datum", "bron", "daggraph", "resultaatgraph"])
-        writer.writerows(report)
-
-    summary = [
-        f"### Herstel {van} t/m {tot}",
-        "",
-        f"**{n_snap}** daggraphs en **{n_diff}** resultaatgraphs "
-        + ("klaargezet (proefdraai, niet geüpload)." if args.dry_run else "hersteld."),
-        "",
-        "| Datum | Bron | Daggraph | Resultaatgraph |",
-        "|---|---|---|---|",
-        *(f"| {d} | {b} | {s} | {r} |" for d, b, s, r in report),
-    ]
-    gha.summary("\n".join(summary))
-
-    if n_snap + n_diff == 0:
-        gha.notice(
-            "Niets te herstellen: alle graphs in deze periode bestaan al of hebben geen bron"
-        )
-        return
-    trig = write_trig(ds, args.output / f"herstel-{van}_{tot}.trig")
-    if args.dry_run:
-        gha.notice(f"Proefdraai: {n_snap} daggraphs en {n_diff} resultaatgraphs in {trig.name}")
-        return
-    upload(settings, trig, overwrite=args.force)
-    gha.notice(f"Hersteld: {n_snap} daggraphs en {n_diff} resultaatgraphs ({van} t/m {tot})")
+    _with_error_mail(
+        settings,
+        args,
+        "Maandmonitor",
+        f"DIFF CHO maand {label}",
+        [("Maand", f"{first} t/m {last}")],
+        work,
+    )
 
 
 # --------------------------------------------------------------------------
@@ -429,23 +397,16 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p.set_defaults(func=cmd_weekly)
 
-    p = sub.add_parser(
-        "restore", parents=[common], help="ontbrekende graphs terugzetten uit workflow-uitvoer"
-    )
-    p.add_argument("source", type=Path, help="map met CSV/TriG-bestanden uit eerdere runs")
+    p = sub.add_parser("monthly", parents=[common], help="maandoverzicht")
     p.add_argument(
-        "--van", type=dates.parse_date, default=_env_date("CHODIFF_FROM"), help="eerste datum"
+        "--month",
+        type=dates.parse_month,
+        default=dates.parse_month(os.environ["CHODIFF_MONTH"])
+        if os.environ.get("CHODIFF_MONTH", "").strip()
+        else None,
+        help="maand (JJJJ-MM); standaard de vorige maand",
     )
-    p.add_argument(
-        "--tot", type=dates.parse_date, default=_env_date("CHODIFF_TO"), help="laatste datum"
-    )
-    p.add_argument(
-        "--force",
-        action="store_true",
-        default=_env_bool("CHODIFF_FORCE"),
-        help="ook bestaande graphs overschrijven",
-    )
-    p.set_defaults(func=cmd_restore)
+    p.set_defaults(func=cmd_monthly)
     return parser
 
 
