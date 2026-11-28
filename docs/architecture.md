@@ -122,6 +122,16 @@ Kenmerken:
 
 De weekmonitor schrijft geen graphs naar TriplyDB.
 
+### Maandmonitor
+
+Kenmerken:
+- draait op de 1e van de maand;
+- vergelijkt de stand aan het eind van de maand met die aan het eind van de
+  vorige maand;
+- vereist alleen de daggraph van de laatste dag van de maand; ontbrekende
+  dagen daartussen worden gemeld, niet als fout behandeld;
+- genereert uitsluitend CSV en e-mail.
+
 ---
 
 ## Resultaat-graph als primaire bron
@@ -268,8 +278,9 @@ Het systeem signaleert verschillen en afwijkingen, maar past geen gegevens aan. 
 ## Wat bewust niet is gedaan
 
 - geen drempelwaarden;
-- geen aggregatie over meerdere dagen;
-- geen dashboards;
+- geen aggregatie anders dan per dag, week en kalendermaand;
+- geen dashboard met eigen opslag: de pagina `docs/monitor.html` leest
+  alleen de daggraphs uit `diff-cho` en bewaart zelf niets;
 - geen automatische correcties.
 
 Het systeem signaleert, maar corrigeert niet.

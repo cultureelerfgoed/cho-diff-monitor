@@ -40,3 +40,13 @@ def test_week_new_and_gone():
 def test_week_deviations_excludes_unchanged():
     days = [{A: 1, B: 2}] * 7
     assert week_deviations(compare_week(days)) == []
+
+
+def test_compare_month_counts_changes_between_measurements():
+    from chodiff.compare import compare_month, month_deviations
+
+    series = [{A: 1}, {A: 1}, None, {A: 2, B: 5}, {A: 2}]
+    rows = {r.item: r for r in compare_month(series)}
+    assert rows[A].diff == 1 and rows[A].changed_days == 1  # wijziging over het gat telt één keer
+    assert rows[B].diff == 0 and rows[B].changed_days == 2  # kwam en ging: wel veranderd
+    assert [r.item for r in month_deviations(rows.values())] == [A, B]

@@ -17,7 +17,7 @@ from email.utils import formataddr, make_msgid
 from html import escape
 from pathlib import Path
 
-from .compare import DayRow, WeekRow
+from .compare import DayRow, MonthRow, WeekRow
 from .config import Settings
 from .dates import WEEKDAYS
 from .gha import run_url
@@ -386,6 +386,126 @@ def week_report(
 
     return Mail(
         subject=f"DIFF CHO week {start.isoformat()} – {end.isoformat()} · {tail}",
+        text="\n".join(text),
+        html=html,
+        attachments=[csv_path] if csv_path else [],
+    )
+
+
+def month_report(
+    settings: Settings,
+    month: Sequence[date],
+    begin_day: date,
+    rows: Sequence[MonthRow],
+    devs: Sequence[MonthRow],
+    missing: Sequence[date],
+    csv_path: Path | None,
+) -> Mail:
+    first, last = month[0], month[-1]
+    label = f"{MONTHS[first.month - 1]} {first.year}"
+    changed_presence = [r for r in devs if r.is_new or r.is_gone]
+
+    if devs:
+        status = "warn" if changed_presence else "info"
+        banner = f"<b>{len(devs)}</b> van de {len(rows)} items veranderden in {escape(label)}."
+        tail = f"{len(devs)} item{'s' if len(devs) != 1 else ''} veranderd"
+        if changed_presence:
+            tail += f", {len(changed_presence)} nieuw/verdwenen"
+            banner += (
+                f"<br><b>Let op:</b> {len(changed_presence)} item(s) zijn deze maand "
+                "nieuw verschenen of verdwenen."
+            )
+    else:
+        status, banner, tail = "ok", f"Geen veranderingen in {escape(label)}.", "geen afwijkingen"
+
+    measured = len(month) - len(missing)
+    content = _banner(status, banner)
+    content += _kpis(
+        [
+            ("Items vergeleken", number(len(rows))),
+            ("Veranderd", number(len(devs))),
+            ("Nieuw / verdwenen", number(len(changed_presence))),
+            ("Dagen gemeten", f"{measured} / {len(month)}"),
+        ]
+    )
+    if devs:
+        body = [
+            _item_cell(r.item, "nieuw" if r.is_new else "verdwenen" if r.is_gone else None)
+            + _num_cell(r.begin)
+            + _num_cell(r.end)
+            + _diff_cell(r.diff)
+            + _num_cell(r.changed_days)
+            for r in devs[:MAX_ROWS]
+        ]
+        content += _table(
+            [
+                ("Item", "left"),
+                ("Begin", "right"),
+                ("Eind", "right"),
+                ("Netto", "right"),
+                ("Dagen", "right"),
+            ],
+            body,
+        )
+        if len(devs) > MAX_ROWS:
+            content += _paragraph(f"De overige {len(devs) - MAX_ROWS} items staan in de CSV.")
+    content += _paragraph(
+        f'<span style="color:{MUTED};font-size:12px">Begin: stand op '
+        f"{escape(long_date(begin_day))}. Eind: stand op {escape(long_date(last))}. "
+        "Dagen: aantal dagen waarop de telling veranderde.</span>"
+    )
+    notes = []
+    if begin_day >= first:
+        notes.append(
+            f"De laatste dag van de vorige maand is niet gemeten; de beginstand is die van "
+            f"{long_date(begin_day)}."
+        )
+    if missing:
+        notes.append(
+            "Niet gemeten: " + ", ".join(f"{d.day} {MONTHS[d.month - 1]}" for d in missing) + "."
+        )
+    for note in notes:
+        content += _paragraph(f"<i>{escape(note)}</i>")
+    content += _paragraph("De bijgevoegde CSV bevat alle items, ook die zonder verandering.")
+
+    links = _links(
+        ("Verloop over tijd", settings.dashboard_link(periode="30", dag=last.isoformat())),
+        ("Workflow-run", run_url()),
+    )
+    html = _page("DIFF CHO · maandrapport", label.capitalize(), content, links)
+
+    text = [
+        f"DIFF CHO – maandrapport {label}",
+        f"{long_date(begin_day)} t/m {long_date(last)}",
+        "",
+        f"Items vergeleken: {len(rows)}",
+        f"Veranderd:        {len(devs)}",
+        f"Dagen gemeten:    {measured} / {len(month)}",
+        "",
+    ]
+    if devs:
+        text.append(
+            _text_table(
+                ["Item", "Begin", "Eind", "Netto", "Dagen"],
+                [
+                    [
+                        short(r.item),
+                        number(r.begin),
+                        number(r.end),
+                        signed(r.diff),
+                        str(r.changed_days),
+                    ]
+                    for r in devs[:MAX_ROWS]
+                ],
+            )
+        )
+        text.append("")
+    text += notes
+    text += [f"{lbl}: {url}" for lbl, url in links]
+    text.append("De volledige CSV is bijgevoegd.")
+
+    return Mail(
+        subject=f"DIFF CHO maand {first:%Y-%m} · {tail}",
         text="\n".join(text),
         html=html,
         attachments=[csv_path] if csv_path else [],

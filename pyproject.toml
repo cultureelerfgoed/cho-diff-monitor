@@ -1,7 +1,7 @@
 [project]
 name = "cho-diff-monitor"
-version = "2.0.0"
-description = "Dagelijkse en wekelijkse monitoring van tellingen in de CHO linked data van de RCE"
+version = "2.1.0"
+description = "Dag-, week- en maandmonitoring van tellingen in de CHO linked data van de RCE"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [

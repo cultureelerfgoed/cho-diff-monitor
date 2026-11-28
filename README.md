@@ -7,7 +7,8 @@ De CHO Diff Monitor signaleert veranderingen in de CHO linked data van de
 Rijksdienst voor het Cultureel Erfgoed (RCE). Elke dag worden de aantallen
 instanties per klasse en per eigenschap vastgelegd. Die stand wordt vergeleken
 met de dag ervoor. Het resultaat komt als RDF-graph in TriplyDB, als CSV en als
-e-mailrapport. Op maandag volgt een weekoverzicht.
+e-mailrapport. Op maandag volgt een weekoverzicht, op de 1e van de maand een
+maandoverzicht.
 
 > **Wat het wel en niet is.** De monitor vergelijkt *tellingen*, geen
 > afzonderlijke triples. Wijzigingen waarbij de aantallen gelijk blijven,
@@ -18,13 +19,15 @@ e-mailrapport. Op maandag volgt een weekoverzicht.
 ```mermaid
 flowchart LR
     Q["Opgeslagen query<br/>rce/Query-11-4 v2"] --> P
-    subgraph daily["Workflow: CHO diff · dagelijks (07:00 UTC)"]
+    subgraph daily["Workflow: CHO diff · dagelijks (07:23 UTC)"]
         P["Producer<br/>valideren + daggraph"] --> M["Dagmonitor<br/>vandaag vs gisteren"]
     end
     P -->|"graph/JJJJ-MM-DD"| T[("rce/diff-cho")]
     M -->|"graph/JJJJ-MM-DD_JJJJ-MM-DD<br/>graph/index"| T
     M --> R["CSV + e-mail<br/>+ run-samenvatting"]
-    T --> W["Weekmonitor<br/>(maandag 09:00 UTC)"] --> R2["CSV + e-mail"]
+    T --> W["Weekmonitor<br/>(maandag 09:23 UTC)"] --> R2["CSV + e-mail"]
+    T --> MM["Maandmonitor<br/>(1e van de maand 09:23 UTC)"] --> R2
+    T -.->|"live via SPARQL"| D["Dashboard<br/>(GitHub Pages)"]
 ```
 
 | Onderdeel | Doet | Uitvoer |
@@ -32,6 +35,7 @@ flowchart LR
 | **Producer** | Haalt de tellingen op via de opgeslagen TriplyDB-query, controleert ze en legt ze vast | Daggraph `…/graph/JJJJ-MM-DD` |
 | **Dagmonitor** | Vergelijkt vandaag met gisteren, inclusief nieuwe en verdwenen items | Resultaatgraph `…/graph/JJJJ-MM-DD_JJJJ-MM-DD`, indexgraph, CSV, e-mail |
 | **Weekmonitor** | Vergelijkt de laatste volledige kalenderweek (ma t/m zo) | CSV, e-mail |
+| **Maandmonitor** | Vergelijkt het einde van de vorige kalendermaand met het einde van de maand ervoor | CSV, e-mail |
 
 Producer en dagmonitor zitten in één workflow. De monitor start pas als de
 producer klaar is. Alles schrijft naar `rce/diff-cho`; de brondata in
@@ -48,26 +52,31 @@ geen build en geen aparte opslag nodig, dus de pagina loopt altijd gelijk met
 
 - het aantal afwijkingen per dag; klik op een dag voor de wijzigingen van die dag;
 - het verloop van één klasse of eigenschap (telling en dagverschil);
-- alle items met hun verandering over een dag, 7 dagen en de gekozen periode;
+- alle items met hun verandering over een dag, een week en een maand;
 - dagen zonder meting als grijs streepje.
 
 Filters (periode, klassen/eigenschappen) en de gekozen dag en het gekozen item
-staan in de URL, dus een link deelt precies die weergave. De dag- en weekmail
-linken hiernaar. Het adres staat in `config.toml` onder `[dashboard]`.
+staan in de URL, dus een link deelt precies die weergave. De dag-, week- en
+maandmail linken hiernaar. Het adres staat in `config.toml` onder `[dashboard]`.
 
 ## Workflows
 
 | Workflow | Planning (UTC) | NL winter / zomer |
 |---|---|---|
-| `CHO diff · dagelijks` ([daily.yml](.github/workflows/daily.yml)) | dagelijks 07:00 | 08:00 / 09:00 |
-| `CHO diff · wekelijks` ([weekly.yml](.github/workflows/weekly.yml)) | maandag 09:00 | 10:00 / 11:00 |
-| `CHO diff · herstel` ([restore.yml](.github/workflows/restore.yml)) | alleen handmatig | |
+| `CHO diff · dagelijks` ([daily.yml](.github/workflows/daily.yml)) | dagelijks 07:23 | 08:23 / 09:23 |
+| `CHO diff · wekelijks` ([weekly.yml](.github/workflows/weekly.yml)) | maandag 09:23 | 10:23 / 11:23 |
+| `CHO diff · maandelijks` ([monthly.yml](.github/workflows/monthly.yml)) | 1e van de maand 09:23 | 10:23 / 11:23 |
 | `CI` ([ci.yml](.github/workflows/ci.yml)) | bij push en pull request | |
 | `Keep-alive` ([keep-alive.yml](.github/workflows/keep-alive.yml)) | 1e en 15e van de maand | |
 
 De cron-tijden zijn UTC. De scripts rekenen zelf met kalenderdagen in
 `Europe/Amsterdam`. Een run rond middernacht krijgt dus de juiste Nederlandse
 datum.
+
+GitHub garandeert geen starttijd voor geplande runs; bij drukte starten ze
+later, soms uren. De tijden staan daarom bewust niet op het hele uur (dan is
+het het drukst). De datum van een meting klopt altijd, ook als de run later
+start.
 
 ### Handmatig starten
 
@@ -81,7 +90,7 @@ datum.
 | Proefdraai | Niets uploaden en geen mail versturen; CSV, TriG en mail komen als artifact |
 
 De weekmonitor heeft *Week van* (een willekeurige dag in de gewenste week) en
-*Proefdraai*.
+*Proefdraai*. De maandmonitor heeft *Maand* (JJJJ-MM) en *Proefdraai*.
 
 ### Bestaande graphs
 
@@ -89,33 +98,6 @@ Staat de daggraph of resultaatgraph voor die datum er al (bijvoorbeeld na een
 handmatige run), dan wordt hij **niet** opnieuw geüpload. De run geeft dan een
 waarschuwing. Overschrijven gebeurt alleen met *Forceren*. Zonder deze controle
 zou de TriplyDB CLI een hernoemde kopie naast de bestaande graph zetten.
-
-### Herstel van verloren graphs
-
-Elke run bewaart zijn CSV en TriG als artifact. Zijn daggraphs of
-resultaatgraphs uit `rce/diff-cho` verdwenen, dan zet **Actions → CHO diff ·
-herstel** ze daaruit terug:
-
-1. Start met *Proefdraai* aan (standaard). De samenvatting toont per datum de
-   gebruikte bron en wat er hersteld zou worden. Het TriG-bestand komt als
-   artifact.
-2. Klopt het, start dan opnieuw met *Proefdraai* uit.
-
-Per datum gebruikt het herstel de beste beschikbare bron:
-
-1. de originele daggraph;
-2. de dag-CSV van die dag;
-3. de week-CSV (maandag);
-4. de dag-CSV van de dag erna.
-
-Resultaatgraphs worden opnieuw berekend. Bestaande graphs blijven ongemoeid,
-tenzij *Forceren* aan staat. De index en de mail worden niet geraakt.
-
-Artifacts verlopen: de CSV's na 90 dagen, de daggraphs van de producer na 30
-dagen. Wat daarvoor is verlopen, staat alleen nog in de CSV-bijlagen van de
-dagmails.
-
-Lokaal kan hetzelfde met `python -m chodiff restore <map-met-bestanden> --dry-run`.
 
 ## Rapportages
 
@@ -131,7 +113,15 @@ Lokaal kan hetzelfde met `python -m chodiff restore <map-met-bestanden> --dry-ru
 - Bijlage: `diff-cho-week-JJJJ-MM-DD_JJJJ-MM-DD.csv` met zeven dagtellingen,
   zes dagverschillen en `totaalVerschil` (zondag min maandag).
 
-**Foutmail** (`… · FOUT in producer|dagmonitor|weekmonitor`). Gaat uit bij
+**Maandmail** (`DIFF CHO maand JJJJ-MM · …`)
+- Alle items die in de maand veranderden: beginstand (laatste dag van de
+  vorige maand), eindstand, netto verschil en het aantal dagen met een wijziging.
+- Ontbreekt de beginstand, dan telt de eerste gemeten dag van de maand; dagen
+  zonder meting worden genoemd. Alleen de laatste dag van de maand is verplicht.
+- Bijlage: `diff-cho-maand-JJJJ-MM.csv`
+  (`item, aantalBegin, aantalEind, verschil, dagenVeranderd`).
+
+**Foutmail** (`… · FOUT in producer|dagmonitor|weekmonitor|maandmonitor`). Gaat uit bij
 elke fout: ontbrekende daggraphs, een SPARQL- of uploadfout, of een ongeldig
 producerresultaat. De run faalt daarna zichtbaar in Actions.
 
@@ -150,7 +140,9 @@ Daarnaast waarschuwt de producer in twee gevallen:
 - de opgeslagen query wijkt af van [queries/query-producer.rq](queries/query-producer.rq);
 - er is een nieuwere versie van de opgeslagen query dan de versie in `config.toml`.
 
-De monitors stoppen met een foutmail als een benodigde daggraph ontbreekt.
+De dag- en weekmonitor stoppen met een foutmail als een benodigde daggraph
+ontbreekt. De maandmonitor stopt alleen als de laatste dag van de maand
+ontbreekt; andere ontbrekende dagen meldt hij in het rapport.
 Mislukte HTTP-verzoeken naar TriplyDB worden maximaal drie keer herhaald
 (alleen bij netwerk- of serverfouten). Verder is er geen automatisch herstel.
 
@@ -185,6 +177,10 @@ python -m chodiff weekly --week-of 2026-11-12 --dry-run
 ```
 
 ```bash
+python -m chodiff monthly --month 2026-11 --dry-run
+```
+
+```bash
 python -m chodiff produce --dry-run
 ```
 
@@ -207,10 +203,11 @@ Een echte upload vraagt `TRIPLYDB_TOKEN` en de TriplyDB CLI (`TRIPLYDB_CLI` of
 | Pad | Inhoud |
 |---|---|
 | `chodiff/` | Python-pakket: `cli` (commando's), `compare` (vergelijkingslogica), `sparql`, `rdfout` (graphs), `triply` (upload), `mail`, `report` (CSV), `dates`, `config` |
-| `queries/` | `counts.rq` (tellingen per graph, voor dag- en weekmonitor), `query-producer.rq` (kopie van de opgeslagen query) |
+| `queries/` | `counts.rq` (tellingen per graph, voor dag-, week- en maandmonitor), `query-producer.rq` (kopie van de opgeslagen query) |
 | `tests/` | Unit tests (zonder netwerk) |
 | `.github/` | Workflows, gedeelde setup-action en Dependabot |
-| `docs/` | [Architectuur](docs/architecture.md), [verwerking](docs/flow.md), [graphs](docs/graphs.md), [vocabulaire](docs/vocabulary.md) |
+| `docs/` | [Architectuur](docs/architecture.md), [verwerking](docs/flow.md), [graphs](docs/graphs.md), [vocabulaire](docs/vocabulary.md), en het dashboard [monitor.html](docs/monitor.html) (GitHub Pages) |
+| `CHANGELOG.md` | [Wijzigingen per versie](CHANGELOG.md) |
 
 ## Onderhoud
 

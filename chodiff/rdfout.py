@@ -59,28 +59,15 @@ def snapshot_dataset(snapshot: Graph, graph_uri: str) -> Dataset:
     return ds
 
 
-def add_counts(ds: Dataset, graph_uri: str, counts: dict[str, int], count_predicate: str) -> None:
-    """Voegt een daggraph (item -> telling) toe aan een bestaande Dataset."""
-    g = ds.graph(URIRef(graph_uri))
-    predicate = URIRef(count_predicate)
-    for item, n in counts.items():
-        g.add((URIRef(item), predicate, Literal(n, datatype=XSD.integer)))
-
-
 def diff_dataset(
     rows: Sequence[DayRow],
     graph_uri: str,
     today: date,
     previous: date,
     diff_ns: str,
-    ds: Dataset | None = None,
 ) -> Dataset:
-    """Resultaatgraph; met `ds` wordt hij aan een bestaande Dataset toegevoegd."""
     diff = Namespace(diff_ns)
-    if ds is None:
-        ds, g = _dataset(graph_uri, {"diff": diff, "xsd": Namespace(str(XSD))})
-    else:
-        g = ds.graph(URIRef(graph_uri))
+    ds, g = _dataset(graph_uri, {"diff": diff, "xsd": Namespace(str(XSD))})
     today_lit = Literal(today.isoformat(), datatype=XSD.date)
     previous_lit = Literal(previous.isoformat(), datatype=XSD.date)
     for row in rows:
