@@ -7,7 +7,7 @@ import tomllib
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
-from urllib.parse import quote
+from urllib.parse import quote, urlencode
 
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_CONFIG = ROOT / "config.toml"
@@ -34,8 +34,15 @@ class Settings:
     mail_from: str
     mail_from_name: str
     mail_to: tuple[str, ...]
+    dashboard_url: str = ""
 
     # --- afgeleide URL's -------------------------------------------------
+
+    def dashboard_link(self, **params: str) -> str | None:
+        """Deeplink naar het dashboard, bv. dashboard_link(dag='2026-11-27')."""
+        if not self.dashboard_url:
+            return None
+        return f"{self.dashboard_url}#{urlencode(params)}" if params else self.dashboard_url
 
     @property
     def sparql_endpoint(self) -> str:
@@ -90,4 +97,5 @@ def load_settings(path: Path | None = None) -> Settings:
         mail_from=mail["from_address"],
         mail_from_name=mail["from_name"],
         mail_to=mail_to,
+        dashboard_url=data.get("dashboard", {}).get("url", "").strip(),
     )

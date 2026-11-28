@@ -258,6 +258,7 @@ def day_report(
 
     title = long_date(today, weekday=True)
     links = _links(
+        ("Verloop over tijd", settings.dashboard_link(dag=today.isoformat())),
         ("Resultaatgraph", settings.graph_web_url(graph_uri) if graph_uri else None),
         ("Workflow-run", run_url()),
     )
@@ -349,7 +350,10 @@ def week_report(
             content += _paragraph(f"De overige {len(devs) - MAX_ROWS} items staan in de CSV.")
     content += _paragraph("De bijgevoegde CSV bevat alle dagtellingen en dagverschillen.")
 
-    links = _links(("Workflow-run", run_url()))
+    links = _links(
+        ("Verloop over tijd", settings.dashboard_link(periode="30", dag=end.isoformat())),
+        ("Workflow-run", run_url()),
+    )
     html = _page(f"DIFF CHO · weekrapport · week {iso_week}", period, content, links)
 
     text = [
