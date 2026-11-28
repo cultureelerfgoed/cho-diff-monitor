@@ -1,0 +1,726 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CHO Diff Monitor · tellingen over tijd</title>
+<meta name="description" content="Verloop van de dagelijkse tellingen per klasse en eigenschap in de CHO linked data van de RCE.">
+<style>
+  :root {
+    color-scheme: light;
+    --brand: #154273;
+    --brand-ink: #ffffff;
+    --brand-muted: #c9d7e8;
+    --page: #f4f5f7;
+    --surface: #fcfcfb;
+    --surface-2: #f1f2f4;
+    --ink: #0b0b0b;
+    --ink-2: #52514e;
+    --muted: #898781;
+    --grid: #e1e0d9;
+    --axis: #c3c2b7;
+    --border: rgba(11,11,11,0.12);
+    --up: #2a78d6;
+    --down: #e34948;
+    --select: #154273;
+    --missing: #d6d5cf;
+    --focus: #2a78d6;
+    --badge-bg: #fff3c4;
+    --badge-ink: #6b4a00;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      color-scheme: dark;
+      --brand: #0f2f52;
+      --brand-muted: #9fb5d1;
+      --page: #0d0d0d;
+      --surface: #1a1a19;
+      --surface-2: #232322;
+      --ink: #f0efec;
+      --ink-2: #c3c2b7;
+      --muted: #8f8d86;
+      --grid: #2c2c2a;
+      --axis: #383835;
+      --border: rgba(255,255,255,0.12);
+      --up: #3987e5;
+      --down: #e66767;
+      --select: #9fc4f5;
+      --missing: #3a3a37;
+      --badge-bg: #4a3a0c;
+      --badge-ink: #ffd978;
+    }
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --brand: #0f2f52; --brand-muted: #9fb5d1; --page: #0d0d0d; --surface: #1a1a19;
+    --surface-2: #232322; --ink: #f0efec; --ink-2: #c3c2b7; --muted: #8f8d86;
+    --grid: #2c2c2a; --axis: #383835; --border: rgba(255,255,255,0.12);
+    --up: #3987e5; --down: #e66767; --select: #9fc4f5; --missing: #3a3a37;
+    --badge-bg: #4a3a0c; --badge-ink: #ffd978;
+  }
+
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0; background: var(--page); color: var(--ink);
+    font: 14px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  a { color: inherit; }
+  .mono { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 13px; }
+  .num { font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+  .muted { color: var(--ink-2); }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+
+  header.top { background: var(--brand); color: var(--brand-ink); }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 0 16px; }
+  header.top .wrap { padding-top: 20px; padding-bottom: 22px; }
+  .kicker { font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--brand-muted); }
+  h1 { margin: 4px 0 2px; font-size: 26px; line-height: 1.2; }
+  .sub { color: var(--brand-muted); font-size: 13px; }
+  .sub a { color: var(--brand-ink); }
+
+  main.wrap { padding-top: 16px; padding-bottom: 40px; }
+  .filters { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: center; margin-bottom: 16px; }
+  .filters .label { font-size: 12px; color: var(--ink-2); margin-right: 6px; }
+  .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; background: var(--surface); }
+  .seg button {
+    border: 0; background: transparent; color: var(--ink); font: inherit; font-size: 13px;
+    padding: 6px 12px; cursor: pointer; min-height: 32px;
+  }
+  .seg button + button { border-left: 1px solid var(--border); }
+  .seg button:hover { background: var(--surface-2); }
+  .seg button[aria-pressed="true"] { background: var(--brand); color: #fff; font-weight: 600; }
+  button:focus-visible, input:focus-visible, [tabindex]:focus-visible, a:focus-visible {
+    outline: 2px solid var(--focus); outline-offset: 2px;
+  }
+
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 16px; }
+  @media (max-width: 480px) { .tile .t-value { font-size: 19px; } .tile { padding: 10px 12px; } }
+  .tile { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; }
+  .tile .t-label { font-size: 12px; color: var(--ink-2); }
+  .tile .t-value { font-size: 24px; font-weight: 600; margin-top: 2px; line-height: 1.2; }
+  .tile .t-note { font-size: 12px; color: var(--ink-2); margin-top: 2px; }
+
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 16px; margin-bottom: 16px; min-width: 0; }
+  .card h2 { font-size: 16px; margin: 0; }
+  .card .hint { font-size: 12px; color: var(--ink-2); margin: 2px 0 10px; }
+  .card-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 8px; }
+  .grid2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
+  @media (max-width: 900px) { .grid2 { grid-template-columns: minmax(0, 1fr); } }
+
+  .chart { position: relative; width: 100%; }
+  .chart svg { display: block; width: 100%; height: auto; overflow: visible; }
+  .chart text { fill: var(--muted); font-size: 11px; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .tip {
+    position: absolute; pointer-events: none; z-index: 5; background: var(--surface); color: var(--ink);
+    border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font-size: 12px;
+    box-shadow: 0 4px 16px rgba(0,0,0,.12); white-space: nowrap; display: none;
+  }
+  .tip strong { font-size: 14px; display: block; }
+  .tip .key { display: inline-block; width: 12px; height: 2px; vertical-align: middle; margin-right: 6px; }
+
+  .tbl-wrap { overflow-x: auto; max-height: 520px; overflow-y: auto; border: 1px solid var(--border); border-radius: 8px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { padding: 6px 10px; border-bottom: 1px solid var(--grid); text-align: left; vertical-align: middle; }
+  thead th {
+    position: sticky; top: 0; background: var(--surface-2); color: var(--ink-2); font-size: 11px;
+    text-transform: uppercase; letter-spacing: .04em; font-weight: 600; z-index: 1; white-space: nowrap;
+  }
+  thead th button { all: unset; cursor: pointer; }
+  thead th button:focus-visible { outline: 2px solid var(--focus); }
+  tbody tr.clickable { cursor: pointer; }
+  tbody tr.clickable:hover { background: var(--surface-2); }
+  tbody tr[aria-selected="true"] { background: var(--surface-2); box-shadow: inset 3px 0 0 var(--select); }
+  /* itemkolom neemt de restruimte en kort in met …; getallen breken nooit af */
+  td.item { width: 100%; max-width: 0; min-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .badge { display: inline-block; font-size: 11px; font-weight: 600; padding: 0 7px; border-radius: 10px; background: var(--badge-bg); color: var(--badge-ink); margin-left: 6px; }
+  .delta-up::before { content: "▲ "; color: var(--up); font-size: 9px; }
+  .delta-down::before { content: "▼ "; color: var(--down); font-size: 9px; }
+  .delta-zero { color: var(--muted); }
+  .empty { padding: 20px; text-align: center; color: var(--ink-2); }
+
+  .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0 10px; }
+  input[type="search"], input[list] {
+    font: inherit; font-size: 13px; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--border);
+    background: var(--surface); color: var(--ink); min-width: 0; width: 100%; max-width: 420px; min-height: 34px;
+  }
+  .item-title { font-size: 15px; font-weight: 600; margin: 8px 0 0; word-break: break-all; }
+  .item-meta { font-size: 12px; color: var(--ink-2); margin-bottom: 8px; }
+  .item-meta a { color: var(--ink-2); }
+  .chart-label { font-size: 12px; color: var(--ink-2); margin: 10px 0 2px; }
+
+  .status { padding: 40px 16px; text-align: center; color: var(--ink-2); }
+  .status.error { color: var(--down); }
+  .loading main.wrap > :not(.status) { opacity: .45; }
+
+  footer { color: var(--ink-2); font-size: 12px; padding: 0 0 32px; }
+  footer p { margin: 4px 0; }
+</style>
+</head>
+<body class="loading">
+<header class="top">
+  <div class="wrap">
+    <div class="kicker">CHO Diff Monitor · Rijksdienst voor het Cultureel Erfgoed</div>
+    <h1>Tellingen over tijd</h1>
+    <div class="sub" id="sub">Dagelijkse tellingen per klasse en eigenschap in de CHO linked data · gegevens laden…</div>
+  </div>
+</header>
+
+<main class="wrap" id="main">
+  <div class="status" id="status" role="status">Gegevens ophalen uit TriplyDB…</div>
+
+  <div class="filters" role="group" aria-label="Filters">
+    <div><span class="label" id="lbl-periode">Periode</span>
+      <span class="seg" role="group" aria-labelledby="lbl-periode" id="f-periode">
+        <button type="button" data-v="30">30 dagen</button>
+        <button type="button" data-v="90">90 dagen</button>
+        <button type="button" data-v="0">Alles</button>
+      </span></div>
+    <div><span class="label" id="lbl-type">Items</span>
+      <span class="seg" role="group" aria-labelledby="lbl-type" id="f-type">
+        <button type="button" data-v="alle">Alle</button>
+        <button type="button" data-v="klasse">Klassen</button>
+        <button type="button" data-v="eigenschap">Eigenschappen</button>
+      </span></div>
+  </div>
+
+  <section class="tiles" id="tiles" aria-label="Kerncijfers"></section>
+
+  <section class="card" aria-labelledby="h-perdag">
+    <div class="card-head"><h2 id="h-perdag">Afwijkingen per dag</h2></div>
+    <p class="hint">Aantal items waarvan de telling veranderde ten opzichte van de dag ervoor. Klik op een dag voor de details. Grijze streepjes: geen meting.</p>
+    <div class="chart" id="c-perdag"></div>
+  </section>
+
+  <div class="grid2">
+    <section class="card" aria-labelledby="h-dag">
+      <div class="card-head"><h2 id="h-dag">Wijzigingen op …</h2><a class="muted" id="dag-graph" target="_blank" rel="noopener" style="font-size:12px"></a></div>
+      <p class="hint" id="dag-hint"></p>
+      <div class="tbl-wrap" style="max-height:440px"><table aria-labelledby="h-dag">
+        <thead><tr><th>Item</th><th class="num">Dag ervoor</th><th class="num">Deze dag</th><th class="num">Verschil</th></tr></thead>
+        <tbody id="t-dag"></tbody></table></div>
+    </section>
+
+    <section class="card" aria-labelledby="h-item" id="item-card">
+      <div class="card-head"><h2 id="h-item">Verloop van één item</h2></div>
+      <label class="sr" for="item-input">Kies een item</label>
+      <input id="item-input" list="item-list" placeholder="Zoek een klasse of eigenschap, bv. ceo:Rijksmonument" autocomplete="off">
+      <datalist id="item-list"></datalist>
+      <div class="item-title" id="item-title"></div>
+      <div class="item-meta" id="item-meta"></div>
+      <div class="chart-label">Telling</div>
+      <div class="chart" id="c-item"></div>
+      <div class="chart-label">Verschil met de dag ervoor</div>
+      <div class="chart" id="c-itemdiff"></div>
+    </section>
+  </div>
+
+  <section class="card" aria-labelledby="h-alle">
+    <div class="card-head"><h2 id="h-alle">Alle items</h2><span class="muted" id="alle-count" style="font-size:12px"></span></div>
+    <div class="toolbar">
+      <label class="sr" for="zoek">Filter items</label>
+      <input type="search" id="zoek" placeholder="Filter op naam…">
+    </div>
+    <div class="tbl-wrap"><table aria-labelledby="h-alle">
+      <thead><tr>
+        <th><button type="button" data-sort="name">Item</button></th>
+        <th><button type="button" data-sort="kind">Soort</button></th>
+        <th class="num"><button type="button" data-sort="last">Stand</button></th>
+        <th class="num"><button type="button" data-sort="d1">Δ dag</button></th>
+        <th class="num"><button type="button" data-sort="d7">Δ 7 dagen</button></th>
+        <th class="num"><button type="button" data-sort="dP">Δ periode</button></th>
+        <th>Verloop</th>
+      </tr></thead>
+      <tbody id="t-alle"></tbody></table></div>
+  </section>
+
+  <footer>
+    <p>Bron: daggraphs in <a href="https://linkeddata.cultureelerfgoed.nl/rce/diff-cho" target="_blank" rel="noopener">rce/diff-cho</a>,
+      live opgehaald via het SPARQL-endpoint. De pagina toont dus altijd de actuele stand.</p>
+    <p>Let op: dit zijn tellingen, geen afzonderlijke triples. Wijzigingen waarbij een aantal gelijk blijft, zijn hier niet te zien.
+      Een item dat op een dag ontbreekt, telt als 0. Zie de
+      <a href="https://github.com/cultureelerfgoed/cho-diff-monitor" target="_blank" rel="noopener">repository</a> voor uitleg.</p>
+  </footer>
+</main>
+
+<div class="tip" id="tip" role="tooltip"></div>
+
+<script>
+"use strict";
+// ---------------------------------------------------------------------------
+// Configuratie
+// ---------------------------------------------------------------------------
+const ENDPOINT = "https://api.linkeddata.cultureelerfgoed.nl/datasets/rce/diff-cho/sparql";
+const WEB = "https://linkeddata.cultureelerfgoed.nl/rce/diff-cho";
+const GRAPH_BASE = "https://linkeddata.cultureelerfgoed.nl/rce/diff-cho/graph/";
+const PAGE = 10000;
+const PREFIXES = {
+  ceo: "https://linkeddata.cultureelerfgoed.nl/def/ceo#",
+  rdf: "http://www.w3.org/1999/02/22-rdf-syntax-ns#",
+  rdfs: "http://www.w3.org/2000/01/rdf-schema#",
+  owl: "http://www.w3.org/2002/07/owl#",
+  skos: "http://www.w3.org/2004/02/skos/core#",
+  geo: "http://www.opengis.net/ont/geosparql#",
+  dct: "http://purl.org/dc/terms/",
+  prov: "http://www.w3.org/ns/prov#",
+  sdo: "https://schema.org/",
+  zo: "https://linkeddata.cultureelerfgoed.nl/def/zo/",
+};
+
+// ---------------------------------------------------------------------------
+// Hulpjes
+// ---------------------------------------------------------------------------
+const $ = (id) => document.getElementById(id);
+const NF = new Intl.NumberFormat("nl-NL");
+const fmt = (n) => NF.format(n);
+const signed = (n) => (n > 0 ? "+" : n < 0 ? "−" : "") + NF.format(Math.abs(n));
+const DAYS = ["zo", "ma", "di", "wo", "do", "vr", "za"];
+const MONTHS = ["jan", "feb", "mrt", "apr", "mei", "jun", "jul", "aug", "sep", "okt", "nov", "dec"];
+const toDate = (s) => new Date(s + "T12:00:00Z");
+const iso = (d) => d.toISOString().slice(0, 10);
+const addDays = (s, n) => { const d = toDate(s); d.setUTCDate(d.getUTCDate() + n); return iso(d); };
+const shortDate = (s) => { const d = toDate(s); return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`; };
+const longDate = (s) => { const d = toDate(s); return `${DAYS[d.getUTCDay()]} ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`; };
+function short(iri) {
+  for (const [p, ns] of Object.entries(PREFIXES)) if (iri.startsWith(ns) && iri.length > ns.length) return p + ":" + iri.slice(ns.length);
+  return iri;
+}
+function localName(iri) { const m = iri.match(/[#/]([^#/]+)$/); return m ? m[1] : iri; }
+// Klassen beginnen met een hoofdletter (ceo:Rijksmonument), eigenschappen met een kleine letter.
+const kindOf = (iri) => /^[A-Z]/.test(localName(iri)) ? "klasse" : "eigenschap";
+function el(tag, attrs = {}, ...children) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === "class") e.className = v; else if (k === "text") e.textContent = v; else e.setAttribute(k, v);
+  }
+  for (const c of children) e.append(c);
+  return e;
+}
+const SVGNS = "http://www.w3.org/2000/svg";
+function svgEl(tag, attrs = {}) {
+  const e = document.createElementNS(SVGNS, tag);
+  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+  return e;
+}
+function niceTicks(min, max, count = 4) {
+  if (min === max) { const pad = Math.max(1, Math.abs(min) * 0.01); min -= pad; max += pad; }
+  const span = max - min, step0 = span / count, mag = Math.pow(10, Math.floor(Math.log10(step0)));
+  const step = [1, 2, 2.5, 5, 10].map((m) => m * mag).find((s) => span / s <= count) || 10 * mag;
+  const lo = Math.floor(min / step) * step, hi = Math.ceil(max / step) * step, ticks = [];
+  for (let v = lo; v <= hi + step / 2; v += step) ticks.push(Math.round(v / step) * step);
+  return ticks;
+}
+
+// ---------------------------------------------------------------------------
+// Tooltip (gedeeld)
+// ---------------------------------------------------------------------------
+const tip = $("tip");
+function showTip(container, x, y, build) {
+  tip.replaceChildren(); build(tip); tip.style.display = "block";
+  const host = container.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;
+  let left = host.left + window.scrollX + x + 12, top = host.top + window.scrollY + y - h - 10;
+  if (left + w > window.scrollX + document.documentElement.clientWidth - 8) left = host.left + window.scrollX + x - w - 12;
+  if (top < window.scrollY + 4) top = host.top + window.scrollY + y + 14;
+  tip.style.left = left + "px"; tip.style.top = top + "px";
+}
+const hideTip = () => { tip.style.display = "none"; };
+
+// ---------------------------------------------------------------------------
+// Data
+// ---------------------------------------------------------------------------
+const data = { dates: [], items: [], counts: new Map() }; // counts: item -> Map(date -> n)
+
+async function load() {
+  const rows = [];
+  for (let offset = 0; ; offset += PAGE) {
+    const q = `PREFIX ceo: <${PREFIXES.ceo}>
+SELECT ?g ?i ?c WHERE { GRAPH ?g { ?i ceo:aantalInstanties ?c } }
+ORDER BY ?g ?i LIMIT ${PAGE} OFFSET ${offset}`;
+    const res = await fetch(ENDPOINT, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/sparql-results+json" },
+      body: new URLSearchParams({ query: q }),
+    });
+    if (!res.ok) throw new Error(`SPARQL-endpoint gaf HTTP ${res.status}`);
+    const b = (await res.json()).results.bindings;
+    rows.push(...b);
+    if (b.length < PAGE) break;
+  }
+  const dates = new Set();
+  for (const r of rows) {
+    const g = r.g.value;
+    if (!g.startsWith(GRAPH_BASE)) continue;
+    const d = g.slice(GRAPH_BASE.length);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) continue;
+    const item = r.i.value, n = Number(r.c.value);
+    dates.add(d);
+    if (!data.counts.has(item)) data.counts.set(item, new Map());
+    const m = data.counts.get(item);
+    m.set(d, (m.get(d) || 0) + n);
+  }
+  data.dates = [...dates].sort();
+  data.items = [...data.counts.keys()].sort((a, b) => short(a).localeCompare(short(b)));
+}
+
+const count = (item, d) => data.counts.get(item).get(d) || 0;
+const has = (d) => data.dateSet.has(d);
+
+// ---------------------------------------------------------------------------
+// Toestand (in de URL-hash, zodat een link precies deze weergave deelt)
+// ---------------------------------------------------------------------------
+const state = { periode: 90, type: "alle", item: null, dag: null, sort: "d1", dir: -1, zoek: "" };
+function readHash() {
+  const p = new URLSearchParams(location.hash.slice(1));
+  if (p.has("periode")) state.periode = Number(p.get("periode")) || 0;
+  if (["alle", "klasse", "eigenschap"].includes(p.get("type"))) state.type = p.get("type");
+  if (p.get("item")) state.item = p.get("item");
+  if (p.get("dag")) state.dag = p.get("dag");
+}
+function writeHash() {
+  const p = new URLSearchParams();
+  p.set("periode", state.periode); if (state.type !== "alle") p.set("type", state.type);
+  if (state.dag) p.set("dag", state.dag); if (state.item) p.set("item", state.item);
+  history.replaceState(null, "", "#" + p.toString());
+}
+
+// ---------------------------------------------------------------------------
+// Afgeleide gegevens voor de gekozen periode
+// ---------------------------------------------------------------------------
+function view() {
+  const last = data.dates[data.dates.length - 1], first = data.dates[0];
+  const start = state.periode ? [first, addDays(last, -(state.periode - 1))].sort().pop() : first;
+  const days = []; for (let d = start; d <= last; d = addDays(d, 1)) days.push(d);
+  const items = data.items.filter((i) => state.type === "alle" || kindOf(i) === state.type);
+  // verschil per dag: alleen als zowel deze dag als de kalenderdag ervoor gemeten is
+  const perDay = days.map((d) => {
+    const prev = addDays(d, -1);
+    if (!has(d)) return { d, missing: true };
+    if (!has(prev)) return { d, noPrev: true, changes: [] };
+    const changes = [];
+    for (const i of items) {
+      const a = count(i, prev), b = count(i, d);
+      if (a !== b) changes.push({ item: i, prev: a, cur: b, diff: b - a, isNew: a === 0, isGone: b === 0 });
+    }
+    changes.sort((x, y) => Math.abs(y.diff) - Math.abs(x.diff) || short(x.item).localeCompare(short(y.item)));
+    return { d, changes };
+  });
+  return { days, items, perDay, last, start };
+}
+
+// stand op de laatste meting op of vóór datum d
+function countAtOrBefore(item, d) {
+  for (let i = data.dates.length - 1; i >= 0; i--) if (data.dates[i] <= d) return count(item, data.dates[i]);
+  return null;
+}
+
+// ---------------------------------------------------------------------------
+// Tegels
+// ---------------------------------------------------------------------------
+function renderTiles(v) {
+  const lastDay = v.perDay[v.perDay.length - 1];
+  const measured = v.days.filter(has).length, missing = v.days.length - measured;
+  const presence = new Set();
+  for (const pd of v.perDay) for (const c of pd.changes || []) if (c.isNew || c.isGone) presence.add(c.item);
+  const tiles = [
+    ["Laatste meting", longDate(v.last), `${fmt(data.dates.length)} dagen in totaal`],
+    ["Items", fmt(v.items.length), state.type === "alle" ? "klassen en eigenschappen" : state.type === "klasse" ? "klassen" : "eigenschappen"],
+    ["Afwijkingen laatste dag", lastDay.noPrev ? "–" : fmt(lastDay.changes.length), lastDay.noPrev ? "geen meting de dag ervoor" : `t.o.v. ${shortDate(addDays(v.last, -1))}`],
+    ["Nieuw of verdwenen", fmt(presence.size), "items in deze periode"],
+    ["Dagen zonder meting", fmt(missing), `van ${fmt(v.days.length)} dagen in deze periode`],
+  ];
+  $("tiles").replaceChildren(...tiles.map(([l, val, note]) =>
+    el("div", { class: "tile" }, el("div", { class: "t-label", text: l }), el("div", { class: "t-value", text: val }), el("div", { class: "t-note", text: note }))));
+}
+
+// ---------------------------------------------------------------------------
+// Grafiek: afwijkingen per dag (staven)
+// ---------------------------------------------------------------------------
+function renderPerDay(v) {
+  const host = $("c-perdag"), W = Math.max(320, host.clientWidth), H = 200;
+  const m = { t: 10, r: 8, b: 24, l: 36 }, iw = W - m.l - m.r, ih = H - m.t - m.b;
+  const vals = v.perDay.map((p) => (p.changes ? p.changes.length : 0));
+  const ticks = niceTicks(0, Math.max(4, ...vals), 4), ymax = ticks[ticks.length - 1];
+  const y = (n) => m.t + ih - (n / ymax) * ih;
+  const slot = iw / v.days.length, bw = Math.max(1, Math.min(22, slot - 2));
+  const svg = svgEl("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": "Staafdiagram: aantal afwijkingen per dag" });
+  for (const t of ticks) {
+    svg.append(svgEl("line", { x1: m.l, x2: W - m.r, y1: y(t), y2: y(t), stroke: t === 0 ? "var(--axis)" : "var(--grid)", "stroke-width": 1 }));
+    const tx = svgEl("text", { x: m.l - 6, y: y(t) + 4, "text-anchor": "end" }); tx.textContent = fmt(t); svg.append(tx);
+  }
+  // x-labels: ongeveer 8 verdeeld
+  const every = Math.max(1, Math.ceil(v.days.length / 8));
+  v.days.forEach((d, i) => {
+    if ((v.days.length - 1 - i) % every) return;
+    const tx = svgEl("text", { x: m.l + slot * i + slot / 2, y: H - 6, "text-anchor": "middle" }); tx.textContent = shortDate(d); svg.append(tx);
+  });
+  v.perDay.forEach((p, i) => {
+    const cx = m.l + slot * i + slot / 2, x = cx - bw / 2, n = p.changes ? p.changes.length : 0;
+    const g = svgEl("g", { tabindex: 0, role: "button", "aria-label": `${longDate(p.d)}: ${p.missing ? "geen meting" : p.noPrev ? "geen vergelijking" : n + " afwijkingen"}` });
+    const selected = p.d === state.dag;
+    if (p.missing || p.noPrev) {
+      g.append(svgEl("rect", { x, y: y(0) - 3, width: bw, height: 3, rx: 1, fill: "var(--missing)" }));
+    } else if (n > 0) {
+      const h = Math.max(2, y(0) - y(n)), r = Math.min(4, bw / 2, h);
+      g.append(svgEl("path", { d: `M${x},${y(0)} v${-(h - r)} q0,${-r} ${r},${-r} h${bw - 2 * r} q${r},0 ${r},${r} v${h - r} z`,
+        fill: selected ? "var(--select)" : "var(--up)" }));
+    }
+    if (selected) g.append(svgEl("rect", { x: x - 2, y: m.t, width: bw + 4, height: ih, fill: "none", stroke: "var(--select)", "stroke-width": 1, "stroke-dasharray": "2 2", rx: 3 }));
+    // trefvlak: de hele kolom
+    const hit = svgEl("rect", { x: m.l + slot * i, y: m.t, width: slot, height: ih + m.b, fill: "transparent" });
+    g.append(hit);
+    const tipFn = () => showTip(host, cx * host.clientWidth / W, y(n) * host.clientHeight / H, (t) => {
+      t.append(el("strong", { text: p.missing ? "geen meting" : p.noPrev ? "geen vergelijking" : `${fmt(n)} afwijking${n === 1 ? "" : "en"}` }));
+      t.append(el("div", { class: "muted", text: longDate(p.d) }));
+      if (p.noPrev) t.append(el("div", { class: "muted", text: "de dag ervoor is niet gemeten" }));
+    });
+    g.addEventListener("pointerenter", tipFn); g.addEventListener("pointerleave", hideTip);
+    g.addEventListener("focus", tipFn); g.addEventListener("blur", hideTip);
+    const pick = () => { if (!p.missing) { state.dag = p.d; renderAll(); } };
+    g.addEventListener("click", pick);
+    g.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(); } });
+    svg.append(g);
+  });
+  host.replaceChildren(svg);
+}
+
+// ---------------------------------------------------------------------------
+// Tabel: wijzigingen op de gekozen dag
+// ---------------------------------------------------------------------------
+function itemCell(item, change) {
+  const td = el("td", { class: "item mono", title: item });
+  td.append(document.createTextNode(short(item)));
+  if (change && change.isNew) td.append(el("span", { class: "badge", text: "nieuw" }));
+  if (change && change.isGone) td.append(el("span", { class: "badge", text: "verdwenen" }));
+  return td;
+}
+const deltaCell = (n) => el("td", { class: "num " + (n > 0 ? "delta-up" : n < 0 ? "delta-down" : "delta-zero"), text: n == null ? "–" : signed(n) });
+
+function renderDay(v) {
+  const p = v.perDay.find((x) => x.d === state.dag);
+  $("h-dag").textContent = `Wijzigingen op ${longDate(state.dag)}`;
+  const link = $("dag-graph");
+  if (p && p.changes && !p.noPrev) {
+    const g = `${GRAPH_BASE}${state.dag}_${addDays(state.dag, -1)}`;
+    link.href = `${WEB}/table?graph=${encodeURIComponent(g)}`; link.textContent = "resultaatgraph ↗";
+  } else { link.removeAttribute("href"); link.textContent = ""; }
+  const body = $("t-dag");
+  if (!p || p.missing) { body.replaceChildren(el("tr", {}, el("td", { colspan: 4, class: "empty", text: "Op deze dag is niet gemeten." }))); $("dag-hint").textContent = ""; return; }
+  if (p.noPrev) { body.replaceChildren(el("tr", {}, el("td", { colspan: 4, class: "empty", text: "De dag ervoor is niet gemeten; er is niets te vergelijken." }))); $("dag-hint").textContent = ""; return; }
+  $("dag-hint").textContent = p.changes.length ? `${fmt(p.changes.length)} van ${fmt(v.items.length)} items veranderden ten opzichte van ${longDate(addDays(state.dag, -1))}. Klik op een regel voor het verloop.` : "Geen afwijkingen op deze dag.";
+  if (!p.changes.length) { body.replaceChildren(el("tr", {}, el("td", { colspan: 4, class: "empty", text: "Alle tellingen gelijk aan de dag ervoor." }))); return; }
+  body.replaceChildren(...p.changes.map((c) => {
+    const tr = el("tr", { class: "clickable", tabindex: 0, "aria-selected": String(c.item === state.item) },
+      itemCell(c.item, c), el("td", { class: "num", text: fmt(c.prev) }), el("td", { class: "num", text: fmt(c.cur) }), deltaCell(c.diff));
+    const pick = () => selectItem(c.item, true);
+    tr.addEventListener("click", pick);
+    tr.addEventListener("keydown", (e) => { if (e.key === "Enter") pick(); });
+    return tr;
+  }));
+}
+
+// ---------------------------------------------------------------------------
+// Grafieken: verloop van één item (lijn) en dagverschil (staven) — twee grafieken, één x-as
+// ---------------------------------------------------------------------------
+function renderItem(v) {
+  const item = state.item;
+  $("item-title").textContent = item ? short(item) : "";
+  if (document.activeElement !== $("item-input")) $("item-input").value = item ? short(item) : "";
+  const meta = $("item-meta"); meta.replaceChildren();
+  if (!item) { $("c-item").replaceChildren(el("div", { class: "empty", text: "Kies een item hierboven, of klik op een regel in een tabel." })); $("c-itemdiff").replaceChildren(); return; }
+  meta.append(document.createTextNode(kindOf(item) + " · "), el("a", { href: item, target: "_blank", rel: "noopener", text: item }));
+
+  const pts = v.days.map((d) => ({ d, n: has(d) ? count(item, d) : null }));
+  const known = pts.filter((p) => p.n != null);
+  const host = $("c-item"), W = Math.max(300, host.clientWidth), H = 180;
+  const lo = Math.min(...known.map((p) => p.n)), hi = Math.max(...known.map((p) => p.n));
+  const ticks = niceTicks(lo, hi, 4), y0 = ticks[0], y1 = ticks[ticks.length - 1];
+  // volledige getallen op de as (afgekort gaf dubbele labels); marge past zich aan
+  const labelW = Math.max(...ticks.map((t) => fmt(t).length)) * 6.6 + 10;
+  const m = { t: 10, r: 10, b: 24, l: Math.max(48, labelW) }, iw = W - m.l - m.r, ih = H - m.t - m.b;
+  const x = (i) => m.l + (v.days.length === 1 ? iw / 2 : (i / (v.days.length - 1)) * iw);
+  const y = (n) => m.t + ih - ((n - y0) / (y1 - y0 || 1)) * ih;
+  const svg = svgEl("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": `Lijndiagram: telling van ${short(item)} per dag` });
+  for (const t of ticks) {
+    svg.append(svgEl("line", { x1: m.l, x2: W - m.r, y1: y(t), y2: y(t), stroke: "var(--grid)" }));
+    const tx = svgEl("text", { x: m.l - 6, y: y(t) + 4, "text-anchor": "end" }); tx.textContent = fmt(t); svg.append(tx);
+  }
+  const every = Math.max(1, Math.ceil(v.days.length / 6));
+  v.days.forEach((d, i) => { if ((v.days.length - 1 - i) % every) return;
+    const tx = svgEl("text", { x: x(i), y: H - 6, "text-anchor": "middle" }); tx.textContent = shortDate(d); svg.append(tx); });
+  // lijn onderbroken bij ontbrekende dagen
+  let path = "", pen = false;
+  pts.forEach((p, i) => { if (p.n == null) { pen = false; return; } path += (pen ? "L" : "M") + x(i).toFixed(1) + "," + y(p.n).toFixed(1); pen = true; });
+  svg.append(svgEl("path", { d: path, fill: "none", stroke: "var(--up)", "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round" }));
+  // losse punten (anders onzichtbaar tussen twee gaten)
+  pts.forEach((p, i) => { if (p.n == null) return;
+    const lone = (i === 0 || pts[i - 1].n == null) && (i === pts.length - 1 || pts[i + 1].n == null);
+    if (lone) svg.append(svgEl("circle", { cx: x(i), cy: y(p.n), r: 3, fill: "var(--up)" })); });
+  // laatste waarde direct gelabeld
+  const lastKnown = [...pts].reverse().find((p) => p.n != null);
+  const cross = svgEl("line", { y1: m.t, y2: m.t + ih, stroke: "var(--axis)", "stroke-width": 1, visibility: "hidden" });
+  const dot = svgEl("circle", { r: 4, fill: "var(--up)", stroke: "var(--surface)", "stroke-width": 2, visibility: "hidden" });
+  svg.append(cross, dot);
+  const overlay = svgEl("rect", { x: m.l, y: m.t, width: iw, height: ih, fill: "transparent" });
+  svg.append(overlay);
+  overlay.addEventListener("pointermove", (e) => {
+    const r = svg.getBoundingClientRect(), px = (e.clientX - r.left) * (W / r.width);
+    const i = Math.max(0, Math.min(v.days.length - 1, Math.round(((px - m.l) / iw) * (v.days.length - 1))));
+    const p = pts[i];
+    cross.setAttribute("x1", x(i)); cross.setAttribute("x2", x(i)); cross.setAttribute("visibility", "visible");
+    if (p.n != null) { dot.setAttribute("cx", x(i)); dot.setAttribute("cy", y(p.n)); dot.setAttribute("visibility", "visible"); } else dot.setAttribute("visibility", "hidden");
+    const prev = has(addDays(p.d, -1)) && p.n != null ? count(item, addDays(p.d, -1)) : null;
+    showTip(host, x(i) * r.width / W, (p.n != null ? y(p.n) : m.t + ih / 2) * r.height / H, (t) => {
+      t.append(el("strong", { text: p.n == null ? "geen meting" : fmt(p.n) }));
+      t.append(el("div", { class: "muted", text: longDate(p.d) }));
+      if (prev != null) t.append(el("div", { class: "muted", text: `verschil: ${signed(p.n - prev)}` }));
+    });
+  });
+  overlay.addEventListener("pointerleave", () => { cross.setAttribute("visibility", "hidden"); dot.setAttribute("visibility", "hidden"); hideTip(); });
+  host.replaceChildren(svg);
+  if (lastKnown) {
+    const first = known[0];
+    meta.append(document.createTextNode(` · stand ${fmt(lastKnown.n)} op ${shortDate(lastKnown.d)}` + (first && first !== lastKnown ? ` (${signed(lastKnown.n - first.n)} sinds ${shortDate(first.d)})` : "")));
+  }
+
+  // dagverschil: diverging staven rond 0
+  const dh = $("c-itemdiff"), DH = 120, dm = { t: 8, r: 10, b: 20, l: m.l }, dih = DH - dm.t - dm.b;
+  const diffs = v.days.map((d) => (has(d) && has(addDays(d, -1)) ? count(item, d) - count(item, addDays(d, -1)) : null));
+  const maxAbs = Math.max(1, ...diffs.filter((n) => n != null).map(Math.abs));
+  const dt = niceTicks(-maxAbs, maxAbs, 4), dmin = dt[0], dmax = dt[dt.length - 1];
+  const dy = (n) => dm.t + dih - ((n - dmin) / (dmax - dmin)) * dih;
+  const dsvg = svgEl("svg", { viewBox: `0 0 ${W} ${DH}`, role: "img", "aria-label": `Staafdiagram: dagelijks verschil van ${short(item)}` });
+  for (const t of [dmin, 0, dmax]) {
+    dsvg.append(svgEl("line", { x1: dm.l, x2: W - dm.r, y1: dy(t), y2: dy(t), stroke: t === 0 ? "var(--axis)" : "var(--grid)" }));
+    const tx = svgEl("text", { x: dm.l - 6, y: dy(t) + 4, "text-anchor": "end" }); tx.textContent = t === 0 ? "0" : signed(t); dsvg.append(tx);
+  }
+  const slot = iw / v.days.length, bw = Math.max(1, Math.min(14, slot - 2));
+  diffs.forEach((n, i) => {
+    const cx = v.days.length === 1 ? m.l + iw / 2 : x(i), bx = cx - bw / 2;
+    if (n == null) { dsvg.append(svgEl("rect", { x: bx, y: dy(0) - 1, width: bw, height: 2, fill: "var(--missing)" })); }
+    else if (n !== 0) {
+      const top = n > 0 ? dy(n) : dy(0), h = Math.max(2, Math.abs(dy(n) - dy(0)));
+      dsvg.append(svgEl("rect", { x: bx, y: n > 0 ? dy(0) - h : top, width: bw, height: h, rx: Math.min(2, bw / 2), fill: n > 0 ? "var(--up)" : "var(--down)" }));
+    }
+    const hit = svgEl("rect", { x: cx - slot / 2, y: dm.t, width: slot, height: dih, fill: "transparent" });
+    hit.addEventListener("pointerenter", () => showTip(dh, cx * dh.clientWidth / W, dy(n || 0) * dh.clientHeight / DH, (t) => {
+      t.append(el("strong", { text: n == null ? "geen vergelijking" : signed(n) }));
+      t.append(el("div", { class: "muted", text: longDate(v.days[i]) }));
+    }));
+    hit.addEventListener("pointerleave", hideTip);
+    dsvg.append(hit);
+  });
+  dh.replaceChildren(dsvg);
+}
+
+function selectItem(item, scroll) {
+  state.item = item; $("item-input").value = short(item); renderAll();
+  if (scroll && window.matchMedia("(max-width: 900px)").matches) $("item-card").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+// ---------------------------------------------------------------------------
+// Tabel: alle items met sparkline
+// ---------------------------------------------------------------------------
+function sparkline(item, v) {
+  const W = 110, H = 24, pts = v.days.map((d) => (has(d) ? count(item, d) : null)), known = pts.filter((n) => n != null);
+  const svg = svgEl("svg", { width: W, height: H, viewBox: `0 0 ${W} ${H}`, "aria-hidden": "true" });
+  if (known.length < 2) return svg;
+  const lo = Math.min(...known), hi = Math.max(...known);
+  const x = (i) => 1 + (i / (pts.length - 1)) * (W - 2), y = (n) => hi === lo ? H / 2 : H - 3 - ((n - lo) / (hi - lo)) * (H - 6);
+  let d = "", pen = false;
+  pts.forEach((n, i) => { if (n == null) { pen = false; return; } d += (pen ? "L" : "M") + x(i).toFixed(1) + "," + y(n).toFixed(1); pen = true; });
+  svg.append(svgEl("path", { d, fill: "none", stroke: "var(--up)", "stroke-width": 1.5, "stroke-linejoin": "round" }));
+  return svg;
+}
+
+function renderAll_items(v) {
+  const last = v.last, prev = addDays(last, -1);
+  let rows = v.items.map((i) => {
+    const cur = count(i, last);
+    const p7 = countAtOrBefore(i, addDays(last, -7)), pP = countAtOrBefore(i, v.start);
+    return { item: i, name: short(i), kind: kindOf(i), last: cur,
+      d1: has(prev) ? cur - count(i, prev) : null, d7: p7 == null ? null : cur - p7, dP: pP == null ? null : cur - pP };
+  });
+  const q = state.zoek.trim().toLowerCase();
+  if (q) rows = rows.filter((r) => r.name.toLowerCase().includes(q) || r.item.toLowerCase().includes(q));
+  const k = state.sort, dir = state.dir;
+  rows.sort((a, b) => {
+    let av = a[k], bv = b[k];
+    if (["d1", "d7", "dP"].includes(k)) { av = av == null ? -1 : Math.abs(av); bv = bv == null ? -1 : Math.abs(bv); }
+    if (typeof av === "string") return dir * av.localeCompare(bv);
+    return dir * (av - bv) || a.name.localeCompare(b.name);
+  });
+  $("alle-count").textContent = `${fmt(rows.length)} item${rows.length === 1 ? "" : "s"} · Δ periode t.o.v. ${shortDate(v.start)}`;
+  document.querySelectorAll("thead th button[data-sort]").forEach((b) => {
+    const th = b.parentElement; th.setAttribute("aria-sort", b.dataset.sort === k ? (dir > 0 ? "ascending" : "descending") : "none");
+    b.textContent = b.textContent.replace(/ [▲▼]$/, "") + (b.dataset.sort === k ? (dir > 0 ? " ▲" : " ▼") : "");
+  });
+  const body = $("t-alle");
+  if (!rows.length) { body.replaceChildren(el("tr", {}, el("td", { colspan: 7, class: "empty", text: "Geen items gevonden." }))); return; }
+  body.replaceChildren(...rows.map((r) => {
+    const presence = r.d1 != null && (count(r.item, prev) === 0) !== (r.last === 0) ? { isNew: r.last !== 0, isGone: r.last === 0 } : null;
+    const tr = el("tr", { class: "clickable", tabindex: 0, "aria-selected": String(r.item === state.item) },
+      itemCell(r.item, presence), el("td", { class: "muted", text: r.kind }), el("td", { class: "num", text: fmt(r.last) }),
+      deltaCell(r.d1), deltaCell(r.d7), deltaCell(r.dP), el("td", {}, sparkline(r.item, v)));
+    tr.addEventListener("click", () => selectItem(r.item, true));
+    tr.addEventListener("keydown", (e) => { if (e.key === "Enter") selectItem(r.item, true); });
+    return tr;
+  }));
+}
+
+// ---------------------------------------------------------------------------
+// Alles opnieuw tekenen
+// ---------------------------------------------------------------------------
+function syncButtons() {
+  document.querySelectorAll("#f-periode button").forEach((b) => b.setAttribute("aria-pressed", String(Number(b.dataset.v) === state.periode)));
+  document.querySelectorAll("#f-type button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.v === state.type)));
+}
+function renderAll() {
+  const v = view();
+  // gekozen dag binnen de periode houden; standaard de laatste dag met een vergelijking
+  if (!state.dag || !v.days.includes(state.dag) || !has(state.dag)) {
+    const lastCmp = [...v.perDay].reverse().find((p) => p.changes && !p.noPrev);
+    state.dag = (lastCmp || v.perDay[v.perDay.length - 1]).d;
+  }
+  if (state.item && !data.counts.has(state.item)) state.item = null;
+  if (!state.item) {
+    const p = v.perDay.find((x) => x.d === state.dag);
+    state.item = (p && p.changes && p.changes[0] && p.changes[0].item) || v.items[0] || null;
+  }
+  syncButtons(); renderTiles(v); renderPerDay(v); renderDay(v); renderItem(v); renderAll_items(v); writeHash();
+}
+
+// ---------------------------------------------------------------------------
+// Start
+// ---------------------------------------------------------------------------
+readHash();
+document.querySelectorAll("#f-periode button").forEach((b) => b.addEventListener("click", () => { state.periode = Number(b.dataset.v); renderAll(); }));
+document.querySelectorAll("#f-type button").forEach((b) => b.addEventListener("click", () => { state.type = b.dataset.v; renderAll(); }));
+document.querySelectorAll("thead th button[data-sort]").forEach((b) => b.addEventListener("click", () => {
+  if (state.sort === b.dataset.sort) state.dir *= -1; else { state.sort = b.dataset.sort; state.dir = ["name", "kind"].includes(state.sort) ? 1 : -1; }
+  renderAll_items(view());
+}));
+window.addEventListener("hashchange", () => { if (data.dates.length) { state.item = null; state.dag = null; readHash(); renderAll(); } });
+$("zoek").addEventListener("input", (e) => { state.zoek = e.target.value; renderAll_items(view()); });
+$("item-input").addEventListener("change", (e) => {
+  const val = e.target.value.trim(), hit = data.items.find((i) => short(i) === val || i === val);
+  if (hit) selectItem(hit, false);
+});
+
+load().then(() => {
+  document.body.classList.remove("loading");
+  if (!data.dates.length) { $("status").textContent = "Er zijn nog geen daggraphs gevonden in rce/diff-cho."; return; }
+  $("status").remove();
+  data.dateSet = new Set(data.dates);
+  $("sub").replaceChildren(document.createTextNode(
+    `Dagelijkse tellingen per klasse en eigenschap in de CHO linked data · ${fmt(data.dates.length)} metingen van ${shortDate(data.dates[0])} t/m ${longDate(data.dates[data.dates.length - 1])}`));
+  $("item-list").replaceChildren(...data.items.map((i) => el("option", { value: short(i) })));
+  renderAll();
+  let raf; new ResizeObserver(() => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => { const v = view(); renderPerDay(v); renderItem(v); }); }).observe($("c-perdag"));
+}).catch((err) => {
+  document.body.classList.remove("loading");
+  const s = $("status"); s.classList.add("error");
+  s.textContent = `Gegevens konden niet worden geladen: ${err.message}. Probeer het later opnieuw.`;
+});
+</script>
+</body>
+</html>

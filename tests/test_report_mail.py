@@ -82,6 +82,13 @@ def test_error_report_and_message(settings, tmp_path):
     assert b"FOUT in dagmonitor" in eml.read_bytes()
 
 
+def test_day_report_links_to_dashboard(settings):
+    rows = compare_days({CEO + "X": 2}, {CEO + "X": 1})
+    m = mail.day_report(settings, T, P, rows, deviations(rows), None, None)
+    assert "monitor.html#dag=2026-11-17" in m.html
+    assert "monitor.html#dag=2026-11-17" in m.text
+
+
 def test_mail_to_override(monkeypatch):
     monkeypatch.setenv("CHODIFF_MAIL_TO", "a@example.org, b@example.org")
     assert load_settings().mail_to == ("a@example.org", "b@example.org")

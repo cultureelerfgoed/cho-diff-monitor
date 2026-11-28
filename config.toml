@@ -12,6 +12,11 @@ web_url = "https://linkeddata.cultureelerfgoed.nl"
 account = "rce"
 dataset = "diff-cho"
 
+[dashboard]
+# Pagina met het verloop over tijd (docs/monitor.html via GitHub Pages).
+# De mails linken hiernaar. Leeg laten om de link weg te laten.
+url = "https://cultureelerfgoed.github.io/cho-diff-monitor/monitor.html"
+
 [producer]
 # Opgeslagen TriplyDB-query die de dagelijkse tellingen levert.
 # De tekst hoort gelijk te zijn aan queries/query-producer.rq; de producer

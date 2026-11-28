@@ -1,0 +1,80 @@
+name: CHO diff · herstel
+
+# Zet ontbrekende daggraphs en resultaatgraphs terug in rce/diff-cho, op basis
+# van de CSV- en TriG-bestanden die eerdere runs als artifact hebben bewaard.
+# Bestaande graphs blijven ongemoeid, tenzij 'forceren' aan staat.
+# Start altijd eerst als proefdraai en bekijk de samenvatting.
+
+on:
+  workflow_dispatch:
+    inputs:
+      van:
+        description: "Eerste datum (JJJJ-MM-DD, leeg = vroegst beschikbaar)"
+        required: false
+      tot:
+        description: "Laatste datum (JJJJ-MM-DD, leeg = laatst beschikbaar)"
+        required: false
+      proefdraai:
+        description: Proefdraai (niets uploaden; overzicht en TriG als artifact)
+        type: boolean
+        default: true
+      forceren:
+        description: Ook bestaande graphs overschrijven
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  actions: read # artifacts van eerdere runs lezen
+
+concurrency:
+  group: cho-diff-daily # niet tegelijk met de dagelijkse run
+  cancel-in-progress: false
+
+jobs:
+  herstel:
+    name: Herstel uit bewaarde uitvoer
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: ./.github/actions/setup
+        with:
+          triplydb-cli: "true"
+
+      - name: Artifacts van eerdere runs ophalen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p herstel-bron
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/artifacts?per_page=100" \
+            --jq '.artifacts[]
+                  | select(.expired == false)
+                  | select(.name | test("^(cho-diff-csv-|cho-diff-week-csv|producer-|dagrapport-|weekrapport-)"))
+                  | "\(.id) \(.name)"' |
+          while read -r id name; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > artifact.zip
+            unzip -q -o artifact.zip -d "herstel-bron/$id" -x '*.eml' '*.html'
+          done
+          rm -f artifact.zip
+          echo "Bestanden opgehaald: $(find herstel-bron -type f | wc -l)"
+
+      - name: Herstellen
+        env:
+          PYTHONUNBUFFERED: "1"
+          CHODIFF_FROM: ${{ inputs.van }}
+          CHODIFF_TO: ${{ inputs.tot }}
+          CHODIFF_DRY_RUN: ${{ inputs.proefdraai }}
+          CHODIFF_FORCE: ${{ inputs.forceren }}
+          TRIPLYDB_TOKEN: ${{ secrets.TRIPLYDB_TOKEN }}
+        run: python -m chodiff restore herstel-bron
+
+      - name: Overzicht en TriG bewaren
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: herstel-${{ github.run_id }}
+          path: output/
+          if-no-files-found: ignore
+          retention-days: 90

@@ -37,12 +37,31 @@ Producer en dagmonitor zitten in één workflow. De monitor start pas als de
 producer klaar is. Alles schrijft naar `rce/diff-cho`; de brondata in
 `rce/cho` wordt nooit gewijzigd.
 
+## Dashboard: verloop over tijd
+
+**https://cultureelerfgoed.github.io/cho-diff-monitor/monitor.html**
+
+Een losse pagina ([docs/monitor.html](docs/monitor.html), via GitHub Pages)
+die bij het openen alle daggraphs live uit het SPARQL-endpoint haalt. Er is
+geen build en geen aparte opslag nodig, dus de pagina loopt altijd gelijk met
+`rce/diff-cho`. Je ziet:
+
+- het aantal afwijkingen per dag; klik op een dag voor de wijzigingen van die dag;
+- het verloop van één klasse of eigenschap (telling en dagverschil);
+- alle items met hun verandering over een dag, 7 dagen en de gekozen periode;
+- dagen zonder meting als grijs streepje.
+
+Filters (periode, klassen/eigenschappen) en de gekozen dag en het gekozen item
+staan in de URL, dus een link deelt precies die weergave. De dag- en weekmail
+linken hiernaar. Het adres staat in `config.toml` onder `[dashboard]`.
+
 ## Workflows
 
 | Workflow | Planning (UTC) | NL winter / zomer |
 |---|---|---|
 | `CHO diff · dagelijks` ([daily.yml](.github/workflows/daily.yml)) | dagelijks 07:00 | 08:00 / 09:00 |
 | `CHO diff · wekelijks` ([weekly.yml](.github/workflows/weekly.yml)) | maandag 09:00 | 10:00 / 11:00 |
+| `CHO diff · herstel` ([restore.yml](.github/workflows/restore.yml)) | alleen handmatig | |
 | `CI` ([ci.yml](.github/workflows/ci.yml)) | bij push en pull request | |
 | `Keep-alive` ([keep-alive.yml](.github/workflows/keep-alive.yml)) | 1e en 15e van de maand | |
 
@@ -70,6 +89,33 @@ Staat de daggraph of resultaatgraph voor die datum er al (bijvoorbeeld na een
 handmatige run), dan wordt hij **niet** opnieuw geüpload. De run geeft dan een
 waarschuwing. Overschrijven gebeurt alleen met *Forceren*. Zonder deze controle
 zou de TriplyDB CLI een hernoemde kopie naast de bestaande graph zetten.
+
+### Herstel van verloren graphs
+
+Elke run bewaart zijn CSV en TriG als artifact. Zijn daggraphs of
+resultaatgraphs uit `rce/diff-cho` verdwenen, dan zet **Actions → CHO diff ·
+herstel** ze daaruit terug:
+
+1. Start met *Proefdraai* aan (standaard). De samenvatting toont per datum de
+   gebruikte bron en wat er hersteld zou worden. Het TriG-bestand komt als
+   artifact.
+2. Klopt het, start dan opnieuw met *Proefdraai* uit.
+
+Per datum gebruikt het herstel de beste beschikbare bron:
+
+1. de originele daggraph;
+2. de dag-CSV van die dag;
+3. de week-CSV (maandag);
+4. de dag-CSV van de dag erna.
+
+Resultaatgraphs worden opnieuw berekend. Bestaande graphs blijven ongemoeid,
+tenzij *Forceren* aan staat. De index en de mail worden niet geraakt.
+
+Artifacts verlopen: de CSV's na 90 dagen, de daggraphs van de producer na 30
+dagen. Wat daarvoor is verlopen, staat alleen nog in de CSV-bijlagen van de
+dagmails.
+
+Lokaal kan hetzelfde met `python -m chodiff restore <map-met-bestanden> --dry-run`.
 
 ## Rapportages
 
