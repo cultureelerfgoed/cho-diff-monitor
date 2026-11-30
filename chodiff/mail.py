@@ -215,6 +215,7 @@ def day_report(
     notes: Sequence[str] = (),
 ) -> Mail:
     changed_presence = [r for r in devs if r.is_new or r.is_gone]
+    prev_label = "Gisteren" if (today - previous).days == 1 else previous.strftime("%d-%m")
 
     if not devs:
         status, subject_tail = "ok", "geen afwijkingen"
@@ -247,7 +248,7 @@ def day_report(
             for r in devs[:MAX_ROWS]
         ]
         content += _table(
-            [("Item", "left"), ("Gisteren", "right"), ("Vandaag", "right"), ("Verschil", "right")],
+            [("Item", "left"), (prev_label, "right"), ("Vandaag", "right"), ("Verschil", "right")],
             body,
         )
         if len(devs) > MAX_ROWS:
@@ -276,7 +277,7 @@ def day_report(
     if devs:
         text.append(
             _text_table(
-                ["Item", "Gisteren", "Vandaag", "Verschil"],
+                ["Item", prev_label, "Vandaag", "Verschil"],
                 [
                     [short(r.item), number(r.previous), number(r.today), signed(r.diff)]
                     for r in devs[:MAX_ROWS]
@@ -302,6 +303,7 @@ def week_report(
     rows: Sequence[WeekRow],
     devs: Sequence[WeekRow],
     csv_path: Path | None,
+    missing: Sequence[date] = (),
 ) -> Mail:
     start, end = week[0], week[-1]
     iso_week = start.isocalendar().week
@@ -348,6 +350,14 @@ def week_report(
         )
         if len(devs) > MAX_ROWS:
             content += _paragraph(f"De overige {len(devs) - MAX_ROWS} items staan in de CSV.")
+    gap_note = ""
+    if missing:
+        days = ", ".join(long_date(d) for d in missing)
+        gap_note = (
+            f"Niet gemeten: {days}. Voor deze dag(en) is de stand van de dag ervoor "
+            "aangehouden; een verandering staat op de eerstvolgende gemeten dag."
+        )
+        content += _paragraph(f"<i>{escape(gap_note)}</i>")
     content += _paragraph("De bijgevoegde CSV bevat alle dagtellingen en dagverschillen.")
 
     links = _links(
@@ -381,6 +391,8 @@ def week_report(
             )
         )
         text.append("")
+    if gap_note:
+        text += [gap_note, ""]
     text += [f"{label}: {url}" for label, url in links]
     text.append("De volledige CSV is bijgevoegd.")
 
