@@ -27,7 +27,9 @@ from .compare import (
     compare_month,
     compare_week,
     deviations,
+    fill_gaps,
     month_deviations,
+    previous_measured,
     week_deviations,
 )
 from .config import Settings, load_settings
@@ -48,6 +50,11 @@ log = logging.getLogger("chodiff")
 
 class MissingGraphsError(RuntimeError):
     pass
+
+
+# Hoeveel dagen de dagmonitor terugkijkt naar de meest recente eerdere meting als
+# de dag ervoor ontbreekt (bv. een door GitHub overgeslagen geplande run).
+MAX_LOOKBACK_DAYS = 14
 
 
 # --------------------------------------------------------------------------
@@ -93,10 +100,6 @@ def _with_error_mail(
         except Exception as mail_exc:
             gha.error(f"Ook de foutmail kon niet worden verstuurd: {mail_exc}")
         raise
-
-
-def _missing(day_graphs: Sequence[tuple[date, str]], counts: dict) -> list[str]:
-    return [d.isoformat() for d, g in day_graphs if g not in counts]
 
 
 # --------------------------------------------------------------------------
@@ -191,21 +194,40 @@ def cmd_produce(settings: Settings, args: argparse.Namespace) -> None:
 def cmd_compare(settings: Settings, args: argparse.Namespace) -> None:
     current = dates.today(settings.timezone)
     today = args.date or current
-    previous = today - timedelta(days=1)
-    g_today, g_prev = settings.snapshot_graph(today), settings.snapshot_graph(previous)
-    g_diff = settings.diff_graph(today, previous)
-    log.info("Dagmonitor %s vs %s", today, previous)
+    wanted_previous = today - timedelta(days=1)
+    g_today = settings.snapshot_graph(today)
+    log.info("Dagmonitor %s (vergelijken met %s of eerder)", today, wanted_previous)
 
     def work() -> None:
         client = SparqlClient(settings.sparql_endpoint)
-        counts = fetch_counts(client, [g_today, g_prev], settings.count_predicate)
-        missing = _missing([(today, g_today), (previous, g_prev)], counts)
-        if missing:
+        candidates = [wanted_previous - timedelta(days=n) for n in range(MAX_LOOKBACK_DAYS)]
+        counts = fetch_counts(
+            client,
+            [g_today, *(settings.snapshot_graph(d) for d in candidates)],
+            settings.count_predicate,
+        )
+        if g_today not in counts:
             raise MissingGraphsError(
-                "Ontbrekende of lege daggraph(s): "
-                + ", ".join(missing)
-                + ". Is de producer voor die dag(en) gedraaid?"
+                f"Ontbrekende of lege daggraph voor {today}. Is de producer voor die dag gedraaid?"
             )
+        measured = {d for d in candidates if settings.snapshot_graph(d) in counts}
+        previous = previous_measured(candidates, measured)
+        if previous is None:
+            raise MissingGraphsError(
+                f"Geen eerdere daggraph gevonden in de {MAX_LOOKBACK_DAYS} dagen voor {today}; "
+                "er valt niets te vergelijken."
+            )
+        g_prev = settings.snapshot_graph(previous)
+        g_diff = settings.diff_graph(today, previous)
+
+        notes: list[str] = []
+        if previous != wanted_previous:
+            note = (
+                f"De daggraph van {wanted_previous} ontbreekt; vergeleken met de meest recente "
+                f"eerdere meting ({previous})."
+            )
+            notes.append(note)
+            gha.warning(note)
 
         rows = compare_days(counts[g_today], counts[g_prev])
         devs = deviations(rows)
@@ -216,7 +238,6 @@ def cmd_compare(settings: Settings, args: argparse.Namespace) -> None:
             args.output / f"{stem}.trig",
         )
 
-        notes: list[str] = []
         if args.dry_run:
             notes.append("Proefdraai: de resultaatgraph is niet geüpload.")
         else:
@@ -240,7 +261,7 @@ def cmd_compare(settings: Settings, args: argparse.Namespace) -> None:
         args,
         "Dagmonitor",
         f"DIFF CHO {today.isoformat()}",
-        [("Datum", today.isoformat()), ("Vergeleken met", previous.isoformat())],
+        [("Datum", today.isoformat()), ("Vergeleken met", wanted_previous.isoformat())],
         work,
     )
 
@@ -263,14 +284,24 @@ def cmd_weekly(settings: Settings, args: argparse.Namespace) -> None:
     def work() -> None:
         client = SparqlClient(settings.sparql_endpoint)
         counts = fetch_counts(client, graphs, settings.count_predicate)
-        missing = _missing(list(zip(week, graphs, strict=True)), counts)
-        if missing:
-            raise MissingGraphsError("Ontbrekende of lege daggraph(s): " + ", ".join(missing))
+        series = [counts.get(g) for g in graphs]
+        missing = [d for d, c in zip(week, series, strict=True) if c is None]
+        measured = len(week) - len(missing)
+        if measured < 2:
+            raise MissingGraphsError(
+                f"Slechts {measured} van de {len(week)} dagen zijn gemeten; "
+                "er valt niets te vergelijken."
+            )
 
-        rows = compare_week([counts[g] for g in graphs])
+        rows = compare_week(fill_gaps(series))
         devs = week_deviations(rows)
         csv_path = write_week_csv(rows, args.output / f"diff-cho-week-{start}_{end}.csv")
-        report = mail.week_report(settings, week, rows, devs, csv_path)
+        report = mail.week_report(settings, week, rows, devs, csv_path, missing)
+        if missing:
+            gha.warning(
+                f"Weekmonitor {start}: {len(missing)} dag(en) niet gemeten "
+                f"({', '.join(d.isoformat() for d in missing)})"
+            )
         _deliver(settings, report, args, f"mail-week-{start}")
         gha.notice(f"Weekmonitor {start} t/m {end}: {len(rows)} items, {len(devs)} veranderd")
         gha.summary(week_summary_md(f"Weekmonitor {start} t/m {end}", rows, devs))

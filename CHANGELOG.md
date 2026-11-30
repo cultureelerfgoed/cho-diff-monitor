@@ -1,5 +1,15 @@
 # Wijzigingen
 
+## Ongepubliceerd
+
+### Opgelost
+- Dag- en weekmonitor faalden als een daggraph ontbrak (bv. na een door GitHub
+  overgeslagen geplande run). De dagmonitor vergelijkt nu met de meest recente
+  eerdere daggraph (maximaal 14 dagen terug); de weekmonitor houdt voor een niet-
+  gemeten dag de stand van de dag ervoor aan. Beide vermelden het gat in het
+  rapport. Ontbreekt de graph van vandaag, of is er te weinig gemeten, dan volgt
+  nog steeds een foutmail.
+
 ## 2.1.0 (november 2026)
 
 ### Nieuw

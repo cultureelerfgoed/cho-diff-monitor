@@ -185,17 +185,24 @@ herstelacties.
 Voorafgaand aan elke vergelijking controleert de monitor of de vereiste
 daggraphs bestaan.
 
-Als één of meerdere daggraphs ontbreken:
+Een ontbrekende daggraph is geen reden om een hele rapportage te laten
+mislukken, zolang er genoeg gemeten is om iets zinnigs te vergelijken:
 
-- wordt de vergelijking niet uitgevoerd;
-- wordt geen resultaat-graph aangemaakt;
-- wordt een foutmelding per e-mail verstuurd.
+- **Dagmonitor:** ontbreekt de graph van *vandaag*, dan volgt een foutmail
+  (de producer is niet gedraaid of de upload mislukte). Ontbreekt alleen die van
+  *gisteren*, dan wordt vergeleken met de meest recente eerdere daggraph (maximaal
+  14 dagen terug). De resultaatgraph krijgt de datum van die werkelijke
+  vergelijkingsdag; rapport en run-pagina vermelden het gat. Is er geen enkele
+  eerdere daggraph, dan volgt een foutmail.
+- **Weekmonitor:** ontbrekende dagen nemen de stand van de dag ervoor over (een
+  gat vooraan de eerste meting). Het rapport noemt de niet-gemeten dagen.
+  Met minder dan twee gemeten dagen volgt een foutmail.
+- **Maandmonitor:** zie hieronder; alleen de laatste dag is verplicht.
 
-De foutmelding vermeldt expliciet welke datum(s) ontbreken.
-
-Dit scenario duidt doorgaans op:
-- een niet uitgevoerde producer-run;
-- een mislukte upload van een daggraph.
+Een daggraph kan niet achteraf worden aangemaakt: de tellingen zijn een
+momentopname. Het gat blijft dus bestaan, maar breekt de monitoring niet meer.
+Een gemiste dag duidt doorgaans op een niet uitgevoerde (door GitHub overgeslagen)
+geplande run of een mislukte upload.
 
 ### SPARQL-fouten
 

@@ -30,8 +30,11 @@ Bij een fout: foutmail, en de dagmonitor wordt niet gestart.
 
 1. Bepaal **vandaag** (of de opgegeven datum) en **gisteren**.
 2. Haal met `queries/counts.rq` de tellingen van beide daggraphs op.
-3. Ontbreekt één van beide graphs of is hij leeg: stop met een foutmail die
-   de ontbrekende datum(s) noemt.
+3. Ontbreekt de graph van vandaag of is hij leeg: stop met een foutmail.
+   Ontbreekt alleen die van gisteren (bv. een overgeslagen geplande run), dan
+   wordt vergeleken met de meest recente eerdere daggraph (maximaal 14 dagen
+   terug). Het rapport en de run-pagina vermelden dat. Is er helemaal geen
+   eerdere daggraph: foutmail.
 4. Vergelijk alle items uit beide dagen. Een item dat in één dag ontbreekt,
    telt daar als 0 en wordt gemarkeerd als *nieuw* of *verdwenen*.
 5. Schrijf de CSV (alle items) en de resultaatgraph
@@ -47,7 +50,9 @@ Bij een fout: foutmail, en de dagmonitor wordt niet gestart.
 1. Bepaal de laatste volledige kalenderweek (maandag t/m zondag), of de week
    van de opgegeven datum.
 2. Haal met `queries/counts.rq` de tellingen van de zeven daggraphs op.
-3. Ontbreekt een daggraph: stop met een foutmail met de ontbrekende datums.
+3. Ontbreekt een daggraph, dan wordt de stand van de dag ervoor aangehouden en
+   noemt het rapport de niet-gemeten dagen. Zijn er minder dan twee dagen
+   gemeten: foutmail.
 4. Bereken per item de zes dagverschillen en het netto verschil
    (zondag min maandag).
 5. Schrijf de CSV en verstuur het weekrapport met alle items die ergens in de

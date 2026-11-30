@@ -206,7 +206,7 @@ Een echte upload vraagt `TRIPLYDB_TOKEN` en de TriplyDB CLI (`TRIPLYDB_CLI` of
 | `queries/` | `counts.rq` (tellingen per graph, voor dag-, week- en maandmonitor), `query-producer.rq` (kopie van de opgeslagen query) |
 | `tests/` | Unit tests (zonder netwerk) |
 | `.github/` | Workflows, gedeelde setup-action en Dependabot |
-| `docs/` | [Architectuur](docs/architecture.md), [verwerking](docs/flow.md), [graphs](docs/graphs.md), [vocabulaire](docs/vocabulary.md), en het dashboard [monitor.html](docs/monitor.html) (GitHub Pages) |
+| `docs/` | [Architectuur](docs/architecture.md), [verwerking](docs/flow.md), [graphs](docs/graphs.md), [vocabulaire](docs/vocabulary.md), het dashboard [monitor.html](docs/monitor.html) (GitHub Pages) en het [ontwerpvoorstel voor meer bronnen](docs/ontwerp-meerdere-bronnen.md) |
 | `CHANGELOG.md` | [Wijzigingen per versie](CHANGELOG.md) |
 
 ## Onderhoud

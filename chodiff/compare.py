@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Container, Sequence
 from dataclasses import dataclass
+from datetime import date
 from itertools import pairwise
 
 from .sparql import Counts
@@ -122,6 +123,29 @@ def compare_week(per_day: Sequence[Counts]) -> list[WeekRow]:
     items = set().union(*(day.keys() for day in per_day))
     rows = [WeekRow(item, tuple(day.get(item, 0) for day in per_day)) for item in items]
     return sorted(rows, key=lambda r: r.item)
+
+
+def fill_gaps(series: Sequence[Counts | None]) -> list[Counts]:
+    """Vult niet-gemeten dagen met de dichtstbijzijnde eerdere meting.
+
+    Een gat vooraan krijgt de eerste meting. Zo blijft de weekindeling (ma t/m zo)
+    intact en verschijnt een verandering op de dag waarop ze voor het eerst is
+    gemeten. Minstens één meting is verplicht.
+    """
+    measured = [day for day in series if day is not None]
+    if not measured:
+        raise ValueError("Geen enkele dag gemeten")
+    filled: list[Counts] = []
+    last = measured[0]
+    for day in series:
+        last = day if day is not None else last
+        filled.append(last)
+    return filled
+
+
+def previous_measured(candidates: Sequence[date], measured: Container[date]) -> date | None:
+    """Eerste dag uit `candidates` (nieuwste eerst) die gemeten is."""
+    return next((d for d in candidates if d in measured), None)
 
 
 def deviations(rows: Sequence[DayRow]) -> list[DayRow]:
